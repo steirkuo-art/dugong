@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>都更大作戰（3 對 3 連線版）</title>
 <style>
   * { box-sizing: border-box; }
@@ -65,6 +65,77 @@
     #side { width: 100%; }
     #tower { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
   }
+
+  /* ── 手機版：虛擬搖桿和觸控按鈕。只有觸控裝置（body.touch）才會套用 ── */
+  #controls { display: none; }
+  body.touch { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.touch input { -webkit-user-select: text; user-select: text; }
+  body.touch.playing { padding: 0; overflow: hidden; overscroll-behavior: none; }
+  body.touch.playing #wrap { position: fixed; inset: 0; max-width: none; display: flex; flex-direction: column; }
+  body.touch.playing h1, body.touch.playing #help { display: none; }
+  body.touch.playing #hud { margin: 0; gap: 4px; padding: max(4px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left)); }
+  body.touch.playing .box { padding: 3px 8px; font-size: 12px; }
+  body.touch.playing .box b { font-size: 14px; }
+  body.touch.playing #money { gap: 6px; }
+  body.touch.playing #money > span { white-space: nowrap; }
+  /* 冷卻秒數浮在遊戲畫面左上角，上方才排得下 */
+  body.touch.playing #hud { position: relative; z-index: 2; }
+  body.touch.playing #hCool { position: absolute; left: max(6px, env(safe-area-inset-left)); top: calc(100% + 6px); max-width: 220px; background: rgba(0,0,0,.55); font-size: 11px; pointer-events: none; }
+  body.touch.playing #market { padding: 0 6px; }
+  body.touch.playing #sound, body.touch.playing #full { margin: 0; padding: 3px 8px; font-size: 12px; }
+  body.touch.playing #sound { margin-left: auto; }
+  body.touch.playing #stage { flex: 1; min-height: 0; flex-direction: row; align-items: stretch; }
+  body.touch.playing #view { flex: 1; width: 100%; max-width: none; }
+  body.touch.playing #game { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; border-radius: 0; }
+  body.touch.playing #floorTag { font-size: 14px; }
+  body.touch.playing #joinNotice { font-size: 16px; padding: 4px 12px; }
+  body.touch.playing #joinNotice small { font-size: 12px; }
+  body.touch.playing #mine { top: 40px; bottom: auto; font-size: 12px; padding: 2px 8px; }
+  body.touch.playing #mine b { font-size: 15px; }
+  body.touch.playing #tip { bottom: 218px; font-size: 13px; }
+  body.touch.playing #msg { position: fixed; left: 50%; bottom: 180px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 20px); min-height: 0; margin: 0; padding: 3px 10px; border-radius: 8px; background: rgba(0,0,0,.55); font-size: 12px; text-align: center; pointer-events: none; }
+  body.touch.playing #msg:empty { display: none; }
+  body.touch.playing #controls { display: block; }
+  #stick { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; background: rgba(0,0,0,.25); border: 2px solid rgba(255,255,255,.7); touch-action: none; }
+  #knob { position: absolute; left: 34px; top: 34px; width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 2px 8px rgba(0,0,0,.45); pointer-events: none; }
+  #pad { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 70px 84px; grid-template-areas: ". view" "up talk" "down talk"; gap: 8px; align-items: end; justify-items: center; }
+  #pad button { margin: 0; padding: 0; width: 100%; height: 52px; font-size: 14px; font-weight: bold; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.6); border-radius: 12px; touch-action: none; }
+  #pad button.ready { background: #ffcf4d; border-color: #fff; color: #1d1f24; }
+  #pad [data-act="up"] { grid-area: up; }
+  #pad [data-act="down"] { grid-area: down; }
+  #pad [data-act="talk"] { grid-area: talk; height: 84px; border-radius: 50%; align-self: center; font-size: 16px; }
+  #pad [data-act="view"] { grid-area: view; height: 36px; font-size: 12px; }
+  /* 直拿：畫面窄，金額分成兩行排整齊 */
+  @media (orientation: portrait) {
+    body.touch.playing #money > span { white-space: nowrap; font-size: 11px; }
+    body.touch.playing #money b { display: block; font-size: 15px; }
+    body.touch.playing #market { white-space: nowrap; }
+    body.touch.playing #market b { display: inline; font-size: 12px; }
+    body.touch.playing #joinNotice { top: 100px; }
+  }
+  /* 橫拿：高度不夠，上方排成一列，訊息放在搖桿和按鈕中間 */
+  @media (orientation: landscape) {
+    body.touch.playing #money { flex: 1 1 330px; padding: 3px 6px; }
+    body.touch.playing #money > span { font-size: 11px; }
+    body.touch.playing #money b { font-size: 13px; }
+    body.touch.playing #market { padding: 0 4px; white-space: nowrap; }
+    body.touch.playing #market b { font-size: 11px; }
+    body.touch.playing #msg { bottom: 8px; max-width: calc(100% - 360px); }
+    body.touch.playing #tip { bottom: 62px; }
+  }
+  /* 手機橫拿時的房間畫面：座位分左右兩欄，少捲一點 */
+  @media (max-height: 500px) {
+    body.touch .overlay { padding: 8px; }
+    body.touch .card { max-width: 600px; padding: 10px 16px; }
+    body.touch .card h2 { margin: 0 0 6px; font-size: 18px; }
+    body.touch .card p { margin: 4px 0; }
+    body.touch .card button, body.touch .card input { padding: 6px 12px; font-size: 14px; }
+    body.touch #roomCode { display: inline-block; font-size: 22px; vertical-align: middle; }
+    body.touch #lobby > .small:first-child { display: inline-block; margin-right: 8px; }
+    body.touch #lobby > div:nth-of-type(3) { display: inline-block; vertical-align: middle; }
+    body.touch #seats { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 4px 8px; }
+    body.touch #seats button { margin: 0; }
+  }
 </style>
 </head>
 <body>
@@ -83,7 +154,7 @@
     <button id="full">⛶ 全螢幕</button>
   </div>
   <div id="stage">
-    <div id="view"><canvas id="game"></canvas><div id="floorTag"></div><div id="tip"></div><div id="mine" aria-label="我收集到的數量" hidden><span>📄 黑函 <b id="myPapers">× 0</b></span><span>👤 住戶 <b id="myNpcs">× 0</b></span></div><div id="joinNotice" role="status" hidden></div></div>
+    <div id="view"><canvas id="game"></canvas><div id="floorTag"></div><div id="tip"></div><div id="mine" aria-label="我收集到的數量" hidden><span>📄 黑函 <b id="myPapers">× 0</b></span><span>👤 住戶 <b id="myNpcs">× 0</b></span></div><div id="joinNotice" role="status" hidden></div><div id="controls"><div id="stick" aria-label="移動搖桿"><div id="knob"></div></div><div id="pad"><button data-act="view">外觀</button><button data-act="up">▲ 上樓</button><button data-act="down">▼ 下樓</button><button data-act="talk">💬 交涉</button></div></div></div>
     <div id="side">
       <div id="tower"></div>
     </div>
@@ -92,6 +163,7 @@
   <div id="help">
     移動：<b>W／S</b>（或 ↑↓）前進後退，<b>A／D</b> 左右平移　｜　轉視角：按 <b>← →</b> 或用滑鼠拖曳（滾輪可拉近拉遠）　｜　看整棟樓外觀：按 <b>V</b><br>
    　上下樓：站到樓梯上按 <b>E</b>（上樓）或 <b>Q</b>（下樓），每層樓梯位置不同　｜　交涉：靠近住戶按 <b>空白鍵</b><br>
+    手機：左下搖桿移動，手指滑動畫面轉視角，右下按鈕交涉和上下樓（按鈕變黃色代表現在可以按）<br>
     3 對 3，雙方起始金額一樣。時間到時，<b>金額多的一方贏</b>（比釘子戶全隊賠償金和建設公司利益；一樣多算平手，那一局不算、重打）。雙方互扣：一邊賺多少，另一邊就少多少。<br>
     撿到一封黑函（黃色小物件）<b id="helpEvidence"></b>，猜拳贏了收服住戶 <b id="helpNpc"></b>（金額依每局時間不同），對方也可以搶走。猜輸時住戶不會加入任何一方，只是你的陣營全隊在那一層要等 30 秒（上方會顯示各樓層的冷卻秒數）。
   </div>
@@ -103,7 +175,7 @@
     <p><input id="nick" maxlength="8" placeholder="你的暱稱" autocomplete="off"></p>
     <p><button id="host">建立房間（當房主）</button></p>
     <p><input id="codeIn" maxlength="5" placeholder="房號" size="8" autocomplete="off"><button id="join">加入房間</button></p>
-    <p class="small">最多 6 人連線：建設公司 3 人對釘子戶 3 人<br>請用<b>電腦鍵盤</b>玩（手機無法操作）<br>W／S 前後、A／D 平移、← → 轉視角<br>空白鍵交涉、E 上樓、Q 下樓</p>
+    <p class="small">最多 6 人連線：建設公司 3 人對釘子戶 3 人<br><b>電腦</b>：W／S 前後、A／D 平移、← → 轉視角<br>空白鍵交涉、E 上樓、Q 下樓<br><b>手機</b>：虛擬搖桿移動、滑動畫面轉視角（建議橫著拿）</p>
   </div>
   <div id="lobby" hidden>
     <div class="small">房號</div>
@@ -159,6 +231,16 @@ let side = 'NAIL', roundSec = 90;
 let S = null;              // 目前這一局的狀態
 let wins = { NAIL: 0, DEV: 0 }, roundNo = 1;
 const keys = new Set();
+const TOUCH = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).get('touch') === '1';
+document.body.classList.toggle('touch', TOUCH);
+const stick = { x: 0, y: 0, id: null };   // 虛擬搖桿推的方向和力道，-1～1
+// 放開所有移動輸入（鍵盤和搖桿）
+function clearInput() {
+  keys.clear();
+  stick.x = stick.y = 0;
+  stick.id = null;
+  document.getElementById('knob').style.transform = '';
+}
 
 let rng = Math.random;
 function seededRng(seed) {
@@ -218,6 +300,7 @@ function unlockAudio() {
 }
 addEventListener('pointerdown', unlockAudio);
 addEventListener('keydown', unlockAudio);
+addEventListener('touchend', unlockAudio);   // iPhone 要在手指放開時才肯開聲音
 
 // 音量包絡：快速出聲、慢慢收掉；wet 是送進回音的比例
 function envelope(source, t, len, vol, wet, attack = 0.008) {
@@ -540,7 +623,7 @@ function initRound({ floors, seed, sec, no, score, roster, me }) {
   closeAll();
   heardPicked = 0; heardSecond = 0;
   sfx('start');
-  keys.clear();
+  clearInput();
   buildTower();
   showValues();
   cam.overview = false;
@@ -693,7 +776,7 @@ const leaveTalk = () => net.isHost ? hostLeaveTalk(S.player) : send(net.conn, { 
 function syncRps() {
   const talking = !!(S && S.running && S.player.talking);
   if (talking === $('rps').classList.contains('show')) return;
-  if (talking) { keys.clear(); sfx('talk'); $('rpsText').textContent = '出拳吧！（也可以按 1、2、3）'; }
+  if (talking) { clearInput(); sfx('talk'); $('rpsText').textContent = TOUCH ? '出拳吧！' : '出拳吧！（也可以按 1、2、3）'; }
   $('rps').classList.toggle('show', talking);
 }
 
@@ -796,8 +879,10 @@ function movePlayer(ms) {
   if (keys.has('KeyD')) dx++;
   if (keys.has('ArrowUp') || keys.has('KeyW')) dy--;
   if (keys.has('ArrowDown') || keys.has('KeyS')) dy++;
+  dx += stick.x;
+  dy += stick.y;
   if (dx || dy) {
-    const k = CFG.playerSpeed * ms / 1000 / Math.hypot(dx, dy);
+    const k = CFG.playerSpeed * ms / 1000 / Math.max(1, Math.hypot(dx, dy));
     const c = Math.cos(cam.yaw), sn = Math.sin(cam.yaw);   // 「前」永遠是畫面裡的前方
     const nx = p.x + (dx * c + dy * sn) * k, ny = p.y + (dy * c - dx * sn) * k;
     const beforeX = p.x, beforeY = p.y;
@@ -848,7 +933,7 @@ function showResult({ winner, nail, dev, wins: score, no }) {
   S.running = false;
   wins = score;
   closeAll();
-  keys.clear();
+  clearInput();
   const matchOver = !!winner && wins[winner] === 2;
   sfx(!winner ? 'tie' : winner === side ? 'victory' : 'defeat');
   const comp = f => f === 'NAIL' ? '都更賠償金增加' : '都更賠償金減少';
@@ -1189,7 +1274,7 @@ function buildBuilding(data) {
 
 function initView() {
   const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.5 : 2));   // 手機畫質稍降，比較順
   renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8fd3ff);
@@ -1224,8 +1309,15 @@ const SHIRT = { NAIL: 0xffa42b, DEV: 0x2e9bff };
 function draw() {
   if (!view) return;
   const { renderer, scene, camera } = view;
-  const cw = $('game').clientWidth;
-  if (cw && cw !== view.width) { view.width = cw; renderer.setSize(cw, cw * H / W, false); }
+  document.body.classList.toggle('playing', !!S);
+  const full = TOUCH && !!S;   // 手機比賽中畫面鋪滿，長寬比跟著手機走
+  const cw = $('game').clientWidth, ch = full ? $('game').clientHeight : cw * H / W;
+  if (cw && ch && (cw !== view.width || ch !== view.height)) {
+    view.width = cw; view.height = ch;
+    renderer.setSize(cw, ch, false);
+    camera.aspect = cw / ch;
+    camera.updateProjectionMatrix();
+  }
 
   const p = S ? S.player : { floor: 1, x: W / 2, y: H / 2 };
   const overview = !S || cam.overview;
@@ -1258,7 +1350,9 @@ function draw() {
     view.sun.position.set(px + 8, 28, pz + 10);
     view.sun.target.position.set(px, 0, pz);
   }
-  const fov = overview ? 55 : 68;
+  // 直拿手機畫面很窄，把視角開大；橫拿很寬，稍微收一點才不會變形
+  const angle = (half, aspect) => 2 * Math.atan(Math.tan(half * Math.PI / 180) / aspect) * 180 / Math.PI;
+  const fov = overview ? 55 : Math.round(Math.min(90, Math.max(angle(27.5, camera.aspect), Math.min(68, angle(50, camera.aspect)))));
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
   view.player.group.visible = !!S && (overview || cam.now > 2);   // 鏡頭貼太近時不畫自己
@@ -1318,26 +1412,71 @@ function draw() {
       guy.label.set(headText(b), COLOR[b.faction]);
     });
     const near = nearbyNpc();
-    if (near && near.owner !== side && S.running) tip = cooling(side, p.floor) ? '這一層冷卻中，暫時不能交涉' : '按空白鍵交涉';
-    if (atStair(p, 1)) tip = '按 E 上樓';
-    if (atStair(p, -1)) tip = '按 Q 下樓';
+    const canTalk = !!near && near.owner !== side && S.running;
+    if (canTalk) tip = cooling(side, p.floor) ? '這一層冷卻中，暫時不能交涉' : TOUCH ? '按「交涉」' : '按空白鍵交涉';
+    if (atStair(p, 1)) tip = TOUCH ? '按「上樓」' : '按 E 上樓';
+    if (atStair(p, -1)) tip = TOUCH ? '按「下樓」' : '按 Q 下樓';
+    if (TOUCH) {   // 現在能按的按鈕亮黃色
+      const ready = { talk: canTalk && !cooling(side, p.floor), up: atStair(p, 1), down: atStair(p, -1), view: cam.overview };
+      for (const btn of document.querySelectorAll('#pad button')) btn.classList.toggle('ready', !!ready[btn.dataset.act]);
+    }
   }
   $('mine').hidden = !S;
-  $('floorTag').textContent = !S ? '' : cam.overview ? `整棟樓（你在 ${p.floor} 樓，按 V 返回）` : `${p.floor} 樓`;
+  $('floorTag').textContent = !S ? '' : cam.overview ? `整棟樓（你在 ${p.floor} 樓，${TOUCH ? '按「外觀」' : '按 V '}返回）` : `${p.floor} 樓`;
   $('tip').textContent = tip;
   renderer.render(scene, camera);
 }
 
 // 拖曳轉視角、滾輪拉遠近
 let drag = null;
-$('game').addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; $('game').setPointerCapture(e.pointerId); });
+$('game').addEventListener('pointerdown', e => {
+  if (drag) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  $('game').setPointerCapture(e.pointerId);
+});
 $('game').addEventListener('pointermove', e => {
-  if (!drag) return;
+  if (!drag || e.pointerId !== drag.id) return;
   cam.yaw -= (e.clientX - drag.x) * 0.008;
   cam.pitch = Math.min(0.45, Math.max(-0.05, cam.pitch + (e.clientY - drag.y) * 0.004));
-  drag = { x: e.clientX, y: e.clientY };
+  drag = { id: drag.id, x: e.clientX, y: e.clientY };
 });
-for (const ev of ['pointerup', 'pointercancel']) $('game').addEventListener(ev, () => drag = null);
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  $('game').addEventListener(ev, e => { if (drag && e.pointerId === drag.id) drag = null; });
+
+// ── 手機：虛擬搖桿和按鈕 ──
+function pushStick(e) {
+  const box = $('stick').getBoundingClientRect(), reach = box.width * 0.34;
+  let x = (e.clientX - box.left - box.width / 2) / reach, y = (e.clientY - box.top - box.height / 2) / reach;
+  const len = Math.hypot(x, y);
+  if (len > 1) { x /= len; y /= len; }
+  $('knob').style.transform = `translate(${x * reach}px, ${y * reach}px)`;
+  const dead = len < 0.18;   // 手指只是輕輕放著，不要動
+  stick.x = dead ? 0 : x;
+  stick.y = dead ? 0 : y;
+}
+$('stick').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (stick.id !== null || !S || !S.running || S.player.talking) return;
+  stick.id = e.pointerId;
+  $('stick').setPointerCapture(e.pointerId);
+  pushStick(e);
+});
+$('stick').addEventListener('pointermove', e => { if (e.pointerId === stick.id) pushStick(e); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  $('stick').addEventListener(ev, e => {
+    if (e.pointerId !== stick.id) return;
+    stick.x = stick.y = 0;
+    stick.id = null;
+    $('knob').style.transform = '';
+  });
+// 用「按下去」就觸發：一手推著搖桿時，另一手一般的點擊事件不一定收得到
+const ACTIONS = { talk: () => startTalk(), up: () => changeFloor(1), down: () => changeFloor(-1), view: () => cam.overview = !cam.overview };
+for (const btn of document.querySelectorAll('#pad button'))
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (S && S.running && !S.player.talking) ACTIONS[btn.dataset.act]();
+  });
+$('controls').addEventListener('contextmenu', e => e.preventDefault());
 $('game').addEventListener('wheel', e => {
   e.preventDefault();
   cam.dist = Math.min(11, Math.max(4, cam.dist + e.deltaY * 0.01));
@@ -1377,7 +1516,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV') cam.overview = !cam.overview;
 });
 addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => keys.clear());
+addEventListener('blur', () => clearInput());
 // 避免按鈕保有焦點時，按空白鍵誤觸按鈕
 document.addEventListener('click', e => { if (e.target.tagName === 'BUTTON') e.target.blur(); });
 
@@ -1678,6 +1817,7 @@ $('sound').onclick = () => {
 };
 showSound();
 document.addEventListener('click', e => { if (e.target.tagName === 'BUTTON' && e.target.id !== 'sound') sfx('click'); });
+$('full').hidden = !document.documentElement.requestFullscreen;   // iPhone 的瀏覽器不支援全螢幕
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 
 if (window.THREE) initView();
