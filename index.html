@@ -1,0 +1,1424 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>都更大作戰（4 人連線版）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px 16px; background: #1d1f24; color: #eee; font-family: system-ui, "PingFang TC", sans-serif; }
+  #wrap { max-width: 1800px; margin: 0 auto; }
+  h1 { margin: 0 0 8px; font-size: 22px; }
+  #money { order: -1; flex: 1 0 100%; display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; }
+  #money > :first-child { text-align: right; }
+  #market { border: 2px solid #ffe08a; color: #ffe08a; border-radius: 8px; padding: 0 14px; }
+  #hud { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .box { background: #2b2e36; border-radius: 8px; padding: 6px 12px; font-size: 14px; }
+  .box b { font-size: 18px; }
+  .nail { color: #ffb347; }
+  .dev { color: #5bc0ff; }
+  #stage { display: flex; gap: 8px; align-items: flex-start; }
+  #stage { justify-content: center; }
+  /* 寬度同時受視窗高度限制，畫面才不會超出視窗；最小仍保留可玩的大小 */
+  #view { flex: 0 1 max(560px, calc((100vh - 280px) * 760 / 440)); min-width: 0; position: relative; }
+  #full { margin: 0 0 0 auto; padding: 6px 14px; font-size: 14px; }
+  :fullscreen { background: #1d1f24; overflow: auto; }
+  #game { display: block; width: 100%; aspect-ratio: 760 / 440; background: #8fd3ff; border-radius: 8px; cursor: grab; touch-action: none; }
+  #game:active { cursor: grabbing; }
+  #floorTag, #tip { position: absolute; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.55); border-radius: 8px; padding: 4px 14px; pointer-events: none; white-space: nowrap; }
+  #floorTag { top: 8px; font-size: 20px; font-weight: bold; }
+  #tip { bottom: 10px; color: #ffe08a; font-size: 14px; }
+  #floorTag:empty, #tip:empty { display: none; }
+  #tower { width: 170px; flex: none; background: #2b2e36; border-radius: 8px; padding: 6px; font-size: 12px; }
+  .floor { display: flex; justify-content: space-between; padding: 3px 6px; border-radius: 4px; white-space: nowrap; }
+  .floor.here { background: #4d5260; font-weight: bold; }
+  #msg { min-height: 22px; margin: 8px 0; color: #ffe08a; }
+  #help { font-size: 13px; color: #aaa; line-height: 1.7; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .overlay.show { display: flex; }
+  .card { background: #2b2e36; border-radius: 12px; padding: 24px; text-align: center; max-width: 460px; width: 100%; }
+  .card h2 { margin-top: 0; }
+  button { font: inherit; font-size: 16px; padding: 10px 16px; margin: 4px; border: 0; border-radius: 8px; background: #4d5260; color: #fff; cursor: pointer; }
+  button:hover { filter: brightness(1.25); }
+  button.on { outline: 3px solid #ffe08a; }
+  button:disabled { opacity: .4; cursor: default; }
+  .card { max-height: 100%; overflow-y: auto; }
+  input { font: inherit; font-size: 16px; padding: 9px 12px; margin: 4px; border: 1px solid #6b7080; border-radius: 8px; background: #1d1f24; color: #fff; text-align: center; max-width: 100%; }
+  #roomCode { font-size: 34px; letter-spacing: 6px; color: #ffe08a; user-select: all; }
+  #seats button { display: block; width: 100%; margin: 6px 0; text-align: left; }
+  .small { font-size: 13px; color: #bbb; line-height: 1.7; }
+  @media (max-width: 700px) {
+    #stage { flex-direction: column; align-items: stretch; }
+    #view { flex: none; width: 100%; }
+    #tower { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>都更大作戰（4 人連線版）</h1>
+  <div id="hud">
+    <div class="box">第 <b id="hRound">1</b> 局</div>
+    <div class="box">剩餘 <b id="hTime">0</b> 秒</div>
+    <div class="box" id="money">
+      <span class="dev">建設公司利益 <b id="hDev"></b>（<span id="wDev">0</span> 勝）</span>
+      <span id="market">市價 <b id="hMarket">3,000萬</b></span>
+      <span class="nail">釘子戶賠償金 <b id="hNail"></b>（<span id="wNail">0</span> 勝）</span>
+    </div>
+    <div class="box" id="hCool">雙方各樓層都可以交涉</div>
+    <button id="full">⛶ 全螢幕</button>
+  </div>
+  <div id="stage">
+    <div id="view"><canvas id="game"></canvas><div id="floorTag"></div><div id="tip"></div></div>
+    <div id="tower"></div>
+  </div>
+  <div id="msg"></div>
+  <div id="help">
+    移動：<b>W／S</b>（或 ↑↓）前進後退，<b>A／D</b> 左右平移　｜　轉視角：按 <b>← →</b> 或用滑鼠拖曳（滾輪可拉近拉遠）　｜　看整棟樓外觀：按 <b>V</b><br>
+   　上下樓：站到樓梯上按 <b>E</b>（上樓）或 <b>Q</b>（下樓），每層樓梯位置不同　｜　交涉：靠近住戶按 <b>空白鍵</b><br>
+    時間到時，釘子戶全隊賠償金達到 <b id="helpMarket">3,000萬</b> 就贏，沒達到則建設公司贏。雙方互扣：一邊賺多少，另一邊就少多少。<br>
+    撿到小物件（黃色紙張）50萬，收服住戶 100萬，住戶可以搶回來。猜輸的陣營在那一層要等 30 秒（右邊 ⏳ 是你的冷卻秒數，🟠 是其他釘子戶、🔵 是建設公司）。
+  </div>
+</div>
+
+<div class="overlay show" id="menu"><div class="card">
+  <h2>都更大作戰</h2>
+  <div id="home">
+    <p><input id="nick" maxlength="8" placeholder="你的暱稱" autocomplete="off"></p>
+    <p><button id="host">建立房間（當房主）</button></p>
+    <p><input id="codeIn" maxlength="5" placeholder="房號" size="8" autocomplete="off"><button id="join">加入房間</button></p>
+    <p class="small">4 人連線：建設公司 1 人對釘子戶 3 人<br>請用<b>電腦鍵盤</b>玩（手機無法操作）<br>W／S 前後、A／D 平移、← → 轉視角<br>空白鍵交涉、E 上樓、Q 下樓</p>
+  </div>
+  <div id="lobby" hidden>
+    <div class="small">房號</div>
+    <div id="roomCode"></div>
+    <div><button id="copy">複製邀請網址</button></div>
+    <p class="small">點空位可以換位置。沒人坐的位置，開始後由電腦代打。</p>
+    <div id="seats"></div>
+    <p>每局時間（房主決定）</p>
+    <div><button data-sec="60">60 秒</button><button data-sec="90" class="on">90 秒</button><button data-sec="180">180 秒</button></div>
+    <p id="startInfo" class="small"></p>
+    <p><button id="start">開始遊戲（三戰兩勝）</button><button id="quit">離開房間</button></p>
+  </div>
+  <p id="netMsg" class="small"></p>
+</div></div>
+
+<div class="overlay" id="rps"><div class="card">
+  <h2>跟住戶猜拳</h2>
+  <p id="rpsText">出拳吧！（也可以按 1、2、3）</p>
+  <div id="rpsBtns"><button data-hand="0">✌️ 剪刀</button><button data-hand="1">✊ 石頭</button><button data-hand="2">✋ 布</button></div>
+  <p><button id="rpsLeave">先不談</button></p>
+</div></div>
+
+<div class="overlay" id="result"><div class="card">
+  <h2 id="resTitle"></h2>
+  <p id="resBody"></p>
+  <p><button id="resNext"></button></p>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+// 可調整的數值
+const CFG = {
+  // 金額單位都是「萬元」
+  evidenceMoney: 50, npcMoney: 100,
+  // 釘子戶起始賠償金，依每局秒數分開設定（時間越長撿得越多，起始就越低）
+  startNail: { 60: 2700, 90: 2450, 180: 3250 }, startDev: 5000,
+  // 市價（釘子戶要達到的目標），也依每局秒數分開設定
+  market: { 60: 3000, 90: 3000, 180: 4500 },
+  teamSize: { NAIL: 3, DEV: 1 },
+  cooldownMs: 30000,
+  playerSpeed: 220, botSpeed: 130,
+  npcCount: 20, evidencePerFloor: 3,
+  evidenceRespawnMs: 4000,
+  botTalkMs: 1800, botThinkMs: 900,
+};
+const W = 1520, H = 880;
+const NAME = { NAIL: '釘子戶', DEV: '建設公司' };
+const COLOR = { NAIL: '#ffb347', DEV: '#5bc0ff' };
+const HANDS = ['✌️ 剪刀', '✊ 石頭', '✋ 布'];
+
+const $ = id => document.getElementById(id);
+let side = 'NAIL', roundSec = 90;
+let S = null;              // 目前這一局的狀態
+let wins = { NAIL: 0, DEV: 0 }, roundNo = 1;
+const keys = new Set();
+
+let rng = Math.random;
+function seededRng(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = (a, b) => a + rng() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const other = f => f === 'NAIL' ? 'DEV' : 'NAIL';
+const say = t => { $('msg').textContent = t; };
+
+// ───────── 樓層平面：每一層、每一局都隨機隔出不同的房間 ─────────
+const R = (x, y, w, h, extra) => ({ x, y, w, h, ...extra });
+const BODY = 14;   // 人物擋路用的半徑
+const GX = 6, GY = 4, RW = W / GX, RH = H / GY;   // 把一層樓分成 6×4 個區塊
+const DOOR = 84, THICK = 10;
+const SPAWN = { NAIL: { x: RW * 0.5, y: RH * 1.5 }, DEV: { x: RW * 5.5, y: RH * 2.5 } };
+
+const shuffle = list => {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = randInt(0, i);
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+};
+
+const FURNITURE = [['bed', 80, 56], ['cabinet', 70, 30], ['sofa', 86, 36], ['tv', 64, 24], ['table', 66, 48], ['shelf', 76, 26], ['plant', 30, 30]];
+const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+// 挑一個樓梯位置：某個區塊的角落，而且離下樓的樓梯夠遠，上樓一定得穿過這一層
+function pickStair(down) {
+  for (;;) {
+    const right = randInt(0, 1), bottom = randInt(0, 1);
+    const s = {
+      x: randInt(0, GX - 1) * RW + (right ? RW - 62 : 62),
+      y: randInt(0, GY - 1) * RH + (bottom ? RH - 52 : 52),
+    };
+    if (down ? dist(s, down) > 600 : Object.values(SPAWN).every(p => dist(s, p) > 300)) return s;
+  }
+}
+
+// 整棟樓：每一層的下樓樓梯，就是樓下那一層上樓樓梯的位置
+function makeBuilding(floors) {
+  const maps = [];
+  for (let i = 0; i < floors; i++) maps.push(makeLayout(i ? maps[i - 1].up : null));
+  return maps;
+}
+
+function makeLayout(down) {
+  const up = pickStair(down);
+  const stairs = down ? [up, down] : [up];
+  // 相鄰區塊之間的每一道隔間
+  const edges = [];
+  for (let cy = 0; cy < GY; cy++)
+    for (let cx = 0; cx < GX; cx++) {
+      if (cx < GX - 1) edges.push({ a: cy * GX + cx, b: cy * GX + cx + 1, upright: true, cx, cy });
+      if (cy < GY - 1) edges.push({ a: cy * GX + cx, b: (cy + 1) * GX + cx, upright: false, cx, cy });
+    }
+  // 先確保每個區塊都走得到（需要的隔間開一扇門），其餘的牆大多保留
+  const group = Array.from({ length: GX * GY }, (_, i) => i);
+  const find = i => group[i] === i ? i : (group[i] = find(group[i]));
+  for (const e of shuffle(edges)) {
+    const x = find(e.a), y = find(e.b);
+    if (x !== y) { group[x] = y; e.kind = 'door'; }
+    else {
+      const roll = rng();
+      e.kind = roll < 0.18 ? 'door' : roll < 0.30 ? 'open' : 'wall';   // open：整道打通成大廳
+    }
+  }
+  const walls = [], doors = [];
+  for (const e of edges) {
+    if (e.kind === 'open') continue;
+    const len = e.upright ? RH : RW;
+    const from = e.upright ? e.cy * RH : e.cx * RW;
+    const line = e.upright ? (e.cx + 1) * RW : (e.cy + 1) * RH;
+    const piece = (a, b) => walls.push(e.upright
+      ? R(line - THICK / 2, a - THICK / 2, THICK, b - a + THICK)
+      : R(a - THICK / 2, line - THICK / 2, b - a + THICK, THICK));
+    if (e.kind === 'wall') { piece(from, from + len); continue; }
+    const mid = from + len / 2 + rand(-30, 30);
+    piece(from, mid - DOOR / 2);
+    piece(mid + DOOR / 2, from + len);
+    doors.push(e.upright ? R(line - 55, mid - DOOR / 2, 110, DOOR) : R(mid - DOOR / 2, line - 55, DOOR, 110));
+  }
+  // 家具靠區塊的角落擺，不擋門、不壓樓梯
+  const furniture = [], rooms = [];
+  const keepClear = stairs.map(s => R(s.x - 75, s.y - 75, 150, 150));
+  for (let cy = 0; cy < GY; cy++)
+    for (let cx = 0; cx < GX; cx++) {
+      const room = R(cx * RW, cy * RH, RW, RH, { color: randInt(0, 5) });
+      rooms.push(room);
+      const corners = shuffle([[0, 0], [1, 0], [0, 1], [1, 1]]).slice(0, randInt(1, 3));
+      for (const [right, bottom] of corners) {
+        const [type, w, h] = FURNITURE[randInt(0, FURNITURE.length - 1)];
+        const f = R(right ? room.x + RW - 16 - w : room.x + 16, bottom ? room.y + RH - 16 - h : room.y + 16, w, h,
+          { type, top: !bottom });
+        if (![...doors, ...keepClear].some(o => overlaps(f, o))) furniture.push(f);
+      }
+    }
+  // 大一點的屏風，讓打通的大廳也不會一眼看到底
+  for (const e of edges.filter(e => e.kind === 'open')) {
+    const room = rooms[e.a];
+    const screen = e.upright
+      ? R(room.x + RW - THICK / 2, room.y + RH / 2 - 40, THICK, 80)
+      : R(room.x + RW / 2 - 40, room.y + RH - THICK / 2, 80, THICK);
+    walls.push(screen);
+  }
+  const layout = { walls, furniture, rooms, solids: [...walls, ...furniture], theme: randInt(0, 5), up, down };
+  // 事先記下哪些格子走得過去，電腦尋路時直接查表
+  layout.free = new Uint8Array(COLS * ROWS);
+  for (let i = 0; i < COLS * ROWS; i++) {
+    const c = center(i);
+    layout.free[i] = hits(layout.solids, c.x, c.y, BODY) ? 0 : 1;
+  }
+  // 從樓梯出發能走到的範圍；道具和住戶只放在這裡面
+  layout.reach = new Uint8Array(COLS * ROWS);
+  const queue = [cellOf(up)];
+  layout.reach[queue[0]] = 1;
+  for (let k = 0; k < queue.length; k++)
+    for (const nb of neighbors(queue[k]))
+      if (!layout.reach[nb] && layout.free[nb]) { layout.reach[nb] = 1; queue.push(nb); }
+  // 樓梯和出生點一定要互通，不然就重新產生
+  if (![...stairs, SPAWN.NAIL, SPAWN.DEV].every(s => layout.reach[cellOf(s)])) return makeLayout(down);
+  return layout;
+}
+
+function hits(solids, x, y, r) {
+  if (x < r || x > W - r || y < r || y > H - r) return true;
+  return solids.some(o =>
+    Math.hypot(x - Math.max(o.x, Math.min(x, o.x + o.w)), y - Math.max(o.y, Math.min(y, o.y + o.h))) < r);
+}
+
+const layoutOf = floor => S.maps[floor - 1];
+const blocked = (floor, x, y, r = BODY) => hits(layoutOf(floor).solids, x, y, r);
+
+// 找一個走得到、沒有牆和家具、也不壓在樓梯上的空位
+function randomSpot(floor) {
+  const { up, down } = layoutOf(floor);
+  for (;;) {
+    const s = { x: rand(30, W - 30), y: rand(30, H - 30) };
+    if (layoutOf(floor).reach[cellOf(s)] && !blocked(floor, s.x, s.y, 30) && dist(s, up) > 70 && (!down || dist(s, down) > 70)) return s;
+  }
+}
+
+// 電腦的尋路：把樓層切成小格子，找繞過牆壁的最短路線，回傳下一步要走去的點
+const CELL = 20, COLS = W / CELL, ROWS = H / CELL;
+const center = i => ({ x: (i % COLS + 0.5) * CELL, y: (Math.floor(i / COLS) + 0.5) * CELL });
+const cellOf = a => Math.floor(a.y / CELL) * COLS + Math.floor(a.x / CELL);
+function neighbors(i) {
+  const x = i % COLS, y = Math.floor(i / COLS), out = [];
+  if (x < COLS - 1) out.push(i + 1);
+  if (x > 0) out.push(i - 1);
+  if (y < ROWS - 1) out.push(i + COLS);
+  if (y > 0) out.push(i - COLS);
+  return out;
+}
+function nextStep(floor, from, to) {
+  const start = cellOf(from), goal = cellOf(to);
+  if (start === goal) return to;
+  const free = layoutOf(floor).free;
+  // 從目標往回搜尋，起點的上一格就是下一步
+  const seen = new Uint8Array(COLS * ROWS), queue = [goal];
+  seen[goal] = 1;
+  for (let k = 0; k < queue.length; k++) {
+    const cur = queue[k];
+    for (const nb of neighbors(cur)) {
+      if (seen[nb]) continue;
+      if (nb === start) return cur === goal ? to : center(cur);
+      if (!free[nb]) continue;
+      seen[nb] = 1;
+      queue.push(nb);
+    }
+  }
+  return to;
+}
+
+// 座位固定：0 號是建設公司，1～3 號是釘子戶
+const SEATS = ['DEV', 'NAIL', 'NAIL', 'NAIL'];
+const seatTitle = i => SEATS[i] === 'DEV' ? '建設公司' : `釘子戶 ${i}`;
+
+// 房主和其他玩家都用這裡建立同一局：大樓靠種子重建，角色照座位排
+function initRound({ floors, seed, sec, no, score, roster, me }) {
+  roundSec = sec; roundNo = no; wins = score;
+  rng = seededRng(seed);
+  const maps = makeBuilding(floors);
+  rng = Math.random;
+  const actors = roster.map((r, seat) => {
+    const faction = SEATS[seat], i = faction === 'DEV' ? 0 : seat - 1;
+    // 隊友排在前方兩側，才不會擋住背後的鏡頭
+    const forward = faction === 'NAIL' ? 1 : -1;
+    const dx = forward * [0, 35, 35][i], dy = [0, -55, 55][i];
+    return { seat, faction, name: r.name, ai: r.ai, floor: 1, x: SPAWN[faction].x + dx, y: SPAWN[faction].y + dy,
+      picked: 0, wait: rand(600, 1600), talking: null, goal: null };
+  });
+  S = {
+    floors, maps, left: sec * 1000, running: true,
+    actors, player: actors[me], bots: actors.filter(a => a.seat !== me),   // bots：畫面上「其他人」
+    npcs: [], evidence: [], nextEvidence: 1,
+    cooldown: { NAIL: {}, DEV: {} },   // 各陣營在各樓層的剩餘冷卻毫秒，例如 cooldown.NAIL[3]
+    respawn: CFG.evidenceRespawnMs,
+  };
+  side = S.player.faction;
+  closeAll();
+  keys.clear();
+  buildTower();
+  showMarket();
+  cam.overview = false;
+  cam.yaw = side === 'NAIL' ? -Math.PI / 2 : Math.PI / 2;   // 一開始面向大樓中央
+  cam.pitch = 0.2; cam.dist = 8; cam.now = 8;
+  if (view) buildBuilding(S);
+  say(`第 ${roundNo} 局開始！這棟大樓有 ${floors} 層，你是${NAME[side]}（${CFG.teamSize[side]} 人）。`);
+}
+
+const addEvidence = floor => S.evidence.push({ id: S.nextEvidence++, floor, ...randomSpot(floor) });
+
+// 只有房主會呼叫：決定這一局的內容，再通知大家
+function newRound() {
+  const setup = { floors: randInt(10, 12), seed: randInt(1, 2e9), sec: roundSec, no: roundNo, score: { ...wins },
+    roster: SEATS.map((_, i) => ({ name: net.seats[i] ? net.seats[i].name : `電腦${seatTitle(i)}`, ai: !net.seats[i] })) };
+  const mine = net.seats.findIndex(x => x && x.id === 'host');
+  initRound({ ...setup, score: wins, me: mine });
+  for (let f = 1; f <= S.floors; f++)
+    for (let i = 0; i < CFG.evidencePerFloor; i++) addEvidence(f);
+  for (let i = 0; i < CFG.npcCount; i++)
+    S.npcs.push({ id: i + 1, floor: (i % S.floors) + 1, ...randomSpot((i % S.floors) + 1), owner: null, by: null, busy: false });
+  const first = snapshot();
+  net.seats.forEach((seat, i) => {
+    if (!seat || !seat.conn) return;
+    seat.conn.lastPos = 0;
+    send(seat.conn, { t: 'start', setup: { ...setup, me: i }, state: first });
+  });
+}
+
+// 某個角色替自己陣營賺的錢（住戶被搶走就收回）
+const earned = a => a.picked * CFG.evidenceMoney + S.npcs.filter(n => n.by === a).length * CFG.npcMoney;
+
+// 雙方互扣：一邊賺多少，另一邊就少多少
+function money() {
+  const picked = f => S.actors.filter(a => a.faction === f).reduce((sum, a) => sum + a.picked, 0);
+  const owned = f => S.npcs.filter(n => n.owner === f).length;
+  const swing = (picked('NAIL') - picked('DEV')) * CFG.evidenceMoney + (owned('NAIL') - owned('DEV')) * CFG.npcMoney;
+  return { NAIL: CFG.startNail[roundSec] + swing, DEV: CFG.startDev - swing };
+}
+const fmt = v => `${v.toLocaleString('en-US')}萬`;
+const signed = v => `${v >= 0 ? '+' : ''}${fmt(v)}`;
+
+// 某陣營在某一層還要冷卻多久
+const cooling = (faction, floor) => S.cooldown[faction][floor] || 0;
+
+// 猜拳結束：住戶換邊、移到別的地方、輸家在這一層冷卻
+// by 是收服的人；如果是對方猜輸而讓住戶投靠過來，只有一人的陣營算他的，多人陣營算全隊的
+function settle(npc, winner, by) {
+  npc.owner = winner;
+  const members = S.actors.filter(a => a.faction === winner);
+  npc.by = by || (members.length === 1 ? members[0] : null);
+  S.cooldown[other(winner)][npc.floor] = CFG.cooldownMs;   // 要在住戶搬走之前記下樓層
+  const old = npc.floor;
+  while (npc.floor === old) npc.floor = randInt(1, S.floors);
+  Object.assign(npc, randomSpot(npc.floor));
+  npc.busy = false;
+}
+
+// 能交涉的住戶：不是自己人、沒有正在跟別人談
+const talkable = (n, f) => !n.busy && n.owner !== f;
+
+function nearbyNpc(a = S.player, range = 45) {
+  return S.npcs.find(n => n.floor === a.floor && dist(n, a) < range && !n.busy);
+}
+
+// 傳訊息給某一位玩家（房主自己就直接顯示）
+function tell(a, text, type = 'say') {
+  if (a === S.player) return type === 'rps' ? void ($('rpsText').textContent = text) : say(text);
+  const seat = net.seats[a.seat];
+  if (seat && seat.conn) send(seat.conn, { t: type, text });
+}
+const announce = text => { say(text); broadcast({ t: 'say', text }); };
+
+// 以下三個動作只在房主端執行
+function hostTalk(a) {
+  if (!S || !S.running || a.talking) return;
+  const n = nearbyNpc(a, a === S.player ? 45 : 60);   // 連線有一點延遲，別人放寬一些
+  if (!n) return tell(a, '附近沒有住戶。');
+  if (n.owner === a.faction) return tell(a, '這位住戶已經是自己人了。');
+  const wait = cooling(a.faction, n.floor);
+  if (wait > 0) return tell(a, `你的陣營在 ${n.floor} 樓冷卻中，還要 ${Math.ceil(wait / 1000)} 秒。可以先去別的樓層交涉。`);
+  n.busy = true;
+  a.talking = n;
+}
+
+function hostHand(a, mine) {
+  if (!S || !S.running || !a.talking || ![0, 1, 2].includes(mine)) return;
+  const theirs = randInt(0, 2);
+  const diff = (mine - theirs + 3) % 3;   // 0 平手、1 贏、2 輸
+  const line = `你出 ${HANDS[mine]}，住戶出 ${HANDS[theirs]}。`;
+  if (diff === 0) return tell(a, line + ' 平手，再出一次！', 'rps');
+  const winner = diff === 1 ? a.faction : other(a.faction);
+  settle(a.talking, winner, diff === 1 ? a : null);
+  a.talking = null;
+  tell(a, line + (diff === 1 ? ' 你贏了，住戶加入你這邊！' : ' 你輸了，住戶投靠對方，你的陣營在這一層冷卻 30 秒。'));
+}
+
+function hostLeaveTalk(a) {
+  if (!S || !a.talking) return;
+  a.talking.busy = false;
+  a.talking = null;
+}
+
+// 玩家按鍵：房主直接執行，其他人送給房主
+function startTalk() {
+  if (net.isHost) return hostTalk(S.player);
+  sendPosition();
+  send(net.conn, { t: 'talk' });
+}
+const playHand = mine => net.isHost ? hostHand(S.player, mine) : send(net.conn, { t: 'hand', hand: mine });
+const leaveTalk = () => net.isHost ? hostLeaveTalk(S.player) : send(net.conn, { t: 'leave' });
+
+// 猜拳視窗跟著「自己是不是正在交涉」開關
+function syncRps() {
+  const talking = !!(S && S.running && S.player.talking);
+  if (talking === $('rps').classList.contains('show')) return;
+  if (talking) { keys.clear(); $('rpsText').textContent = '出拳吧！（也可以按 1、2、3）'; }
+  $('rps').classList.toggle('show', talking);
+}
+
+const stairOn = (floor, dir) => dir > 0 ? layoutOf(floor).up : layoutOf(floor).down;
+// 站在某一層可用的樓梯附近嗎
+const atStair = (a, dir) => (dir > 0 ? a.floor < S.floors : a.floor > 1) && dist(a, stairOn(a.floor, dir)) <= 55;
+
+function changeFloor(dir) {
+  const p = S.player;
+  const to = p.floor + dir;
+  if (to < 1 || to > S.floors) return;
+  if (!atStair(p, dir)) return say(dir > 0 ? '要站到綠色的上樓樓梯才能上樓。' : '要站到橘色的下樓樓梯才能下樓。');
+  const stair = stairOn(p.floor, dir);
+  p.floor = to;
+  p.x = stair.x; p.y = stair.y;   // 到了另一層，人就站在同一座樓梯口
+  say(`你到了 ${to} 樓。每一層的樓梯位置都不一樣。`);
+}
+
+function moveToward(a, t, step) {
+  const d = dist(a, t);
+  if (d <= step) { a.x = t.x; a.y = t.y; return true; }
+  a.x += (t.x - a.x) / d * step;
+  a.y += (t.y - a.y) / d * step;
+  return false;
+}
+
+function walk(b, target, step) {
+  for (let i = 0; i < 3 && step > 0.01; i++) {
+    const to = nextStep(b.floor, b, target);
+    const d = dist(b, to);
+    moveToward(b, to, step);
+    step -= d;
+  }
+}
+
+// 電腦對手：找最划算的目標走過去
+function updateBot(b, ms) {
+  if (b.talking) {
+    b.wait -= ms;
+    if (b.wait > 0) return;
+    const n = b.talking;
+    const botWins = Math.random() < 0.5;
+    settle(n, botWins ? b.faction : other(b.faction), botWins ? b : null);
+    b.talking = null;
+    b.wait = CFG.botThinkMs;
+    announce(botWins ? `${b.name}猜拳贏了，收服一位住戶。` : `${b.name}猜拳輸了，住戶投靠${NAME[other(b.faction)]}。`);
+    return;
+  }
+  if (b.wait > 0) { b.wait -= ms; return; }
+
+  const targets = [...S.evidence.map(e => ({ t: e, bonus: 0 }))];
+  S.npcs.filter(n => talkable(n, b.faction) && !cooling(b.faction, n.floor))
+    .forEach(n => targets.push({ t: n, bonus: 250, npc: true }));
+  if (!targets.length) return;
+  // 隊友已經鎖定的目標盡量讓給他，才不會全隊擠在一起
+  const claimed = new Set(S.actors.filter(a => a !== b && a.ai && a.faction === b.faction && a.goal).map(a => a.goal.t));
+  const cost = o => (claimed.has(o.t) ? 100000 : 0) + Math.abs(o.t.floor - b.floor) * 900 + dist(b, o.t) - o.bonus;
+  // 選定目標後就走到底（直線距離遇到牆會忽遠忽近，一直換目標會原地打轉）
+  const g = b.goal;
+  let best = g && targets.find(o => o.t === g.t && o.t.floor === g.floor);
+  if (!best) {
+    best = targets.reduce((m, o) => cost(o) < cost(m) ? o : m);
+    b.goal = { t: best.t, floor: best.t.floor };
+  }
+  const step = CFG.botSpeed * ms / 1000;
+
+  if (best.t.floor !== b.floor) {
+    const dir = Math.sign(best.t.floor - b.floor);
+    const stair = stairOn(b.floor, dir);
+    walk(b, stair, step);
+    if (dist(b, stair) < 6) { b.x = stair.x; b.y = stair.y; b.floor += dir; b.wait = 300; }
+  } else {
+    walk(b, best.t, step);
+    if (best.npc && dist(b, best.t) < 40) {
+      best.t.busy = true;
+      b.talking = best.t;
+      b.goal = null;
+      b.wait = CFG.botTalkMs;
+    }
+  }
+}
+
+function pickUp(a) {
+  S.evidence = S.evidence.filter(e => {
+    if (e.floor !== a.floor || dist(e, a) > 24) return true;
+    a.picked++;
+    return false;
+  });
+}
+
+// 自己的角色：每台電腦各自控制，走起來才不會延遲
+function movePlayer(ms) {
+  const p = S.player;
+  if (p.talking) return;
+  let dx = 0, dy = 0;
+  if (keys.has('ArrowLeft')) cam.yaw += 2.6 * ms / 1000;
+  if (keys.has('ArrowRight')) cam.yaw -= 2.6 * ms / 1000;
+  if (keys.has('KeyA')) dx--;
+  if (keys.has('KeyD')) dx++;
+  if (keys.has('ArrowUp') || keys.has('KeyW')) dy--;
+  if (keys.has('ArrowDown') || keys.has('KeyS')) dy++;
+  if (dx || dy) {
+    const k = CFG.playerSpeed * ms / 1000 / Math.hypot(dx, dy);
+    const c = Math.cos(cam.yaw), sn = Math.sin(cam.yaw);   // 「前」永遠是畫面裡的前方
+    const nx = p.x + (dx * c + dy * sn) * k, ny = p.y + (dy * c - dx * sn) * k;
+    if (!blocked(p.floor, nx, p.y)) p.x = nx;
+    if (!blocked(p.floor, p.x, ny)) p.y = ny;
+  }
+}
+
+function update(ms) {
+  if (!S || !S.running) return;
+  movePlayer(ms);
+  if (!net.isHost) return;      // 以下的遊戲規則只由房主計算
+  S.left -= ms;
+  for (const times of Object.values(S.cooldown))
+    for (const floor in times) if ((times[floor] -= ms) <= 0) delete times[floor];
+
+  for (const a of S.actors) {
+    if (a.ai) updateBot(a, ms);
+    pickUp(a);
+  }
+
+  S.respawn -= ms;
+  if (S.respawn <= 0) {
+    S.respawn = CFG.evidenceRespawnMs;
+    if (S.evidence.length < S.floors * CFG.evidencePerFloor) addEvidence(randInt(1, S.floors));
+  }
+  if (S.left <= 0) endRound();
+}
+
+function endRound() {
+  S.running = false;
+  S.left = 0;
+  for (const a of S.actors) a.talking = null;
+  const m = money();
+  const winner = m.NAIL >= CFG.market[roundSec] ? 'NAIL' : 'DEV';
+  wins[winner]++;
+  const result = { winner, nail: m.NAIL, dev: m.DEV, wins: { ...wins }, no: roundNo };
+  broadcast({ t: 'state', state: snapshot() });
+  broadcast({ t: 'result', result });
+  showResult(result);
+}
+
+function showResult({ winner, nail, dev, wins: score, no }) {
+  S.running = false;
+  wins = score;
+  closeAll();
+  keys.clear();
+  const matchOver = wins[winner] === 2;
+  const comp = f => f === 'NAIL' ? '都更賠償金增加' : '都更賠償金減少';
+  const market = CFG.market[roundSec];
+  $('resTitle').textContent = matchOver ? comp(winner) : `第 ${Number(no)} 局：${NAME[winner]}獲勝`;
+  $('resBody').innerHTML = `釘子戶賠償金 <b>${fmt(Number(nail))}</b>（市價 ${fmt(market)}，${winner === 'NAIL' ? '已達標' : `還差 ${fmt(market - Number(nail))}`}）`
+    + `<br>建設公司利益 <b>${fmt(Number(dev))}</b><br><br>目前局數　釘子戶 ${Number(wins.NAIL)} ： ${Number(wins.DEV)} 建設公司`
+    + (matchOver ? `<br><br><b>${NAME[winner]}拿下比賽，${winner === side ? '你贏了！' : '你輸了。'}</b>` : '');
+  $('resNext').disabled = !net.isHost;
+  $('resNext').textContent = !net.isHost ? '等房主繼續' : matchOver ? '回到房間' : '下一局';
+  $('resNext').onclick = () => {
+    if (!net.isHost) return;
+    if (matchOver) { backToLobby(); sendLobby(); return; }
+    roundNo++;
+    newRound();
+  };
+  $('result').classList.add('show');
+}
+
+function closeAll() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show')); }
+
+function buildTower() {
+  $('tower').innerHTML = Array.from({ length: S.floors }, (_, i) =>
+    `<div class="floor" id="f${S.floors - i}"></div>`).join('');
+}
+
+function drawHud() {
+  $('hRound').textContent = roundNo;
+  $('hTime').textContent = Math.ceil(S.left / 1000);
+  const m = money();
+  $('hNail').textContent = fmt(m.NAIL);
+  $('hDev').textContent = fmt(m.DEV);
+  $('wNail').textContent = wins.NAIL;
+  $('wDev').textContent = wins.DEV;
+  const list = ['NAIL', 'DEV'].flatMap(f => Object.entries(S.cooldown[f])
+    .map(([floor, ms]) => `${NAME[f]} ${floor}樓冷卻 ${Math.ceil(ms / 1000)} 秒`));
+  $('hCool').textContent = list.join('　') || '雙方各樓層都可以交涉';
+  for (let f = 1; f <= S.floors; f++) {
+    const el = $('f' + f);
+    const marks = (S.player.floor === f ? '🧍' : '') +
+      [['NAIL', '🟠'], ['DEV', '🔵']].map(([side_, dot]) => {
+        const count = S.bots.filter(b => b.floor === f && b.faction === side_).length;
+        return count ? dot + (count > 1 ? count : '') : '';
+      }).join('') + (cooling(side, f) ? `⏳${Math.ceil(cooling(side, f) / 1000)}` : '');
+    const ev = S.evidence.filter(e => e.floor === f).length;
+    const np = S.npcs.filter(n => n.floor === f && n.owner !== side).length;
+    el.textContent = '';
+    el.append(Object.assign(document.createElement('span'), { textContent: `${f}樓 ${marks}` }),
+              Object.assign(document.createElement('span'), { textContent: `📄${ev} 👤${np}` }));
+    el.classList.toggle('here', S.player.floor === f);
+  }
+}
+
+// ───────── 3D 畫面（遊戲規則仍用平面座標 x、y 計算，這裡只負責畫出來）─────────
+const SC = 1 / 20;
+const wx = x => (x - W / 2) * SC, wz = y => (y - H / 2) * SC;
+const cam = { yaw: 0, pitch: 0.2, dist: 8, now: 8, overview: false };   // now 是被牆擋住後實際的距離
+const WALL_H = 4.4, EYE = 2.5, CAM_TOP = 4.15;   // 鏡頭不高過牆，才看不到隔壁房間
+
+// 從人物往鏡頭方向找，遇到牆就把鏡頭拉近
+function cameraRoom(p, yaw, pitch, want) {
+  const walls = layoutOf(p.floor).walls, flat = Math.cos(pitch) / SC;
+  for (let d = 0.4; d <= want; d += 0.2)
+    if (hits(walls, p.x + Math.sin(yaw) * flat * d, p.y + Math.cos(yaw) * flat * d, 7)) return Math.max(0.4, d - 0.4);
+  return want;
+}
+let view = null;
+
+const mats = {};
+const mat = c => mats[c] || (mats[c] = new THREE.MeshLambertMaterial({ color: c }));
+
+function block(parent, w, h, d, color, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+// 浮在頭上的文字牌，文字有變才重畫
+function makeLabel() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 96;
+  const tex = new THREE.CanvasTexture(c);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sprite.scale.set(5.4, 1.01, 1);
+  sprite.renderOrder = 10;
+  let shown = null;
+  sprite.set = (text, color = '#ffffff') => {
+    if (shown === text + color) return;
+    shown = text + color;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 512, 96);
+    g.font = 'bold 52px system-ui, "PingFang TC", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 10; g.lineJoin = 'round'; g.strokeStyle = '#000';
+    g.strokeText(text, 256, 50, 496);
+    g.fillStyle = color;
+    g.fillText(text, 256, 50, 496);
+    tex.needsUpdate = true;
+  };
+  return sprite;
+}
+
+// 方塊人
+function makeGuy(shirt, pants, hat) {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  g.add(body);
+  const limb = (w, h, color, x, y) => {   // 以上端為轉軸，走路時前後擺動
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, 0);
+    const m = block(pivot, w, h, w, color, 0, -h / 2, 0);
+    body.add(pivot);
+    return { pivot, mesh: m };
+  };
+  const legL = limb(0.48, 1.0, pants, -0.26, 1.0), legR = limb(0.48, 1.0, pants, 0.26, 1.0);
+  const torso = block(body, 1.06, 1.1, 0.56, shirt, 0, 1.55, 0);
+  const armL = limb(0.4, 1.05, shirt, -0.75, 2.08), armR = limb(0.4, 1.05, shirt, 0.75, 2.08);
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.68, 20), mat(0xffd54a));
+  head.position.y = 2.48; head.castShadow = true;
+  body.add(head);
+  for (const ex of [-0.15, 0.15]) block(body, 0.09, 0.15, 0.05, 0x222222, ex, 2.56, 0.41);
+  block(body, 0.3, 0.06, 0.05, 0x222222, 0, 2.31, 0.41);
+  const cap = block(body, 0.94, 0.26, 0.94, hat, 0, 2.9, 0);
+  // 西裝配件（只有建設公司代表穿）：白襯衫、紅領帶、金色鈕扣、後領、梳整的黑髮
+  const suit = new THREE.Group();
+  block(suit, 0.34, 0.8, 0.04, 0xf4f4f4, 0, 1.68, 0.29);
+  block(suit, 0.12, 0.62, 0.04, 0xc0262c, 0, 1.68, 0.315);
+  for (const bx of [-0.2, 0.2]) {   // 西裝翻領
+    const lapel = block(suit, 0.1, 0.78, 0.04, 0x2c2e36, bx, 1.7, 0.318);
+    lapel.rotation.z = bx > 0 ? -0.22 : 0.22;
+  }
+  block(suit, 0.09, 0.09, 0.04, 0xd8b04a, 0, 1.17, 0.3);
+  block(suit, 0.5, 0.09, 0.6, 0xf4f4f4, 0, 2.13, 0);
+  block(suit, 0.9, 0.3, 0.9, 0x17120f, 0, 2.9, 0);
+  block(suit, 0.9, 0.34, 0.14, 0x17120f, 0, 2.64, -0.4);
+  suit.visible = false;
+  body.add(suit);
+  const label = makeLabel();
+  label.position.y = 3.65;
+  label.scale.set(3.4, 0.64, 1);
+  label.material.depthTest = true;   // 牆後面的人看不到名牌
+  g.add(label);
+  let last = null, phase = 0, movingUntil = 0;
+  return {
+    group: g, label,
+    // formal 為 true 時換成全套黑西裝
+    paint(color, formal = false) {
+      for (const m of [torso, armL.mesh, armR.mesh]) m.material = mat(formal ? 0x15161b : color);
+      for (const m of [legL.mesh, legR.mesh]) m.material = mat(formal ? 0x1d1e24 : pants);
+      suit.visible = formal;
+      cap.visible = !formal;
+    },
+    place(a) {
+      const x = wx(a.x), z = wz(a.y);
+      const moved = last && last.floor === a.floor ? Math.hypot(x - last.x, z - last.z) : 0;
+      if (moved > 0.002) {
+        movingUntil = performance.now() + 150;
+        body.rotation.y = Math.atan2(x - last.x, z - last.z);
+        phase += moved * 2.4;
+      }
+      const swing = performance.now() < movingUntil ? Math.sin(phase) * 0.7 : 0;
+      legL.pivot.rotation.x = armR.pivot.rotation.x = swing;
+      legR.pivot.rotation.x = armL.pivot.rotation.x = -swing;
+      g.position.set(x, 0, z);
+      last = { x, z, floor: a.floor };
+    },
+  };
+}
+
+function makeStairs(goingUp, color) {
+  const g = new THREE.Group();
+  block(g, 4.4, 0.12, 3.4, color, 0, 0.06, 0);
+  for (let i = 0; i < 5; i++) {
+    const h = 0.42 * (goingUp ? i + 1 : 5 - i);
+    block(g, 0.7, h, 2.4, 0xd9d9d9, -1.4 + i * 0.7, h / 2, 0);
+  }
+  const label = makeLabel();
+  label.set(goingUp ? '▲ 上樓 E' : '▼ 下樓 Q');
+  label.position.y = 5.2;
+  label.scale.set(5.4, 1.01, 1);
+  g.add(label);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.3, 4), new THREE.MeshBasicMaterial({ color }));
+  arrow.rotation.x = goingUp ? 0 : Math.PI;
+  g.add(arrow);
+  g.userData.arrow = arrow;
+  return g;
+}
+
+function makePaper() {
+  const g = new THREE.Group();
+  block(g, 0.75, 1.0, 0.12, 0xffe23d, 0, 0, 0);
+  for (const y of [0.25, 0, -0.25]) block(g, 0.5, 0.08, 0.16, 0x8a7a20, 0, y, 0);
+  return g;
+}
+
+// ───────── 整棟高樓 ─────────
+const FH = 5;   // 一層樓的高度
+const unit = () => view.unit;
+
+// 用同一個方塊縮放出各種大小，蓋整棟樓比較省效能
+function cube(parent, w, h, d, color, x, y, z) {
+  const m = new THREE.Mesh(unit(), mat(color));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+// 用平面座標的長方形蓋方塊
+const onPlan = (parent, r, h, color, y = 0) =>
+  cube(parent, r.w * SC, h, r.h * SC, color, wx(r.x + r.w / 2), y + h / 2, wz(r.y + r.h / 2));
+
+function addFurniture(parent, f) {
+  const g = new THREE.Group();
+  g.position.set(wx(f.x + f.w / 2), 0, wz(f.y + f.h / 2));
+  const w = f.w * SC, d = f.h * SC;
+  const back = f.top ? -1 : 1;   // 靠外牆的方向
+  const legs = (h, color) => {
+    for (const x of [-1, 1]) for (const z of [-1, 1])
+      cube(g, 0.18, h, 0.18, color, x * (w / 2 - 0.2), h / 2, z * (d / 2 - 0.2));
+  };
+  if (f.type === 'bed') {
+    cube(g, w, 0.6, d, 0x8a5a34, 0, 0.3, 0);
+    cube(g, w - 0.2, 0.25, d - 0.2, 0xf4f4f4, 0, 0.72, 0);
+    cube(g, w * 0.6, 0.28, d - 0.15, 0xd9534f, w * 0.18, 0.76, 0);
+    cube(g, w * 0.2, 0.22, d * 0.6, 0xbfe3ff, -w * 0.32, 0.93, 0);
+    cube(g, 0.2, 1.5, d, 0x6e4526, -w / 2, 0.75, 0);
+  } else if (f.type === 'sofa') {
+    cube(g, w, 0.65, d, 0x3f8f7f, 0, 0.33, 0);
+    cube(g, w, 1.35, 0.4, 0x2f7366, 0, 0.68, back * (d / 2 - 0.2));
+    for (const x of [-1, 1]) cube(g, 0.4, 1.0, d, 0x2f7366, x * (w / 2 - 0.2), 0.5, 0);
+  } else if (f.type === 'table') {
+    legs(0.95, 0x8a5a34);
+    cube(g, w, 0.18, d, 0xc98d52, 0, 1.04, 0);
+    cube(g, 0.45, 0.35, 0.45, 0xffffff, 0.4, 1.3, 0);
+  } else if (f.type === 'shelf') {
+    cube(g, w, 2.1, d, 0x7a4f2b, 0, 1.05, 0);
+    [0xe8603c, 0x43b581, 0x2e9bff, 0xffd400, 0x9b6bd1].forEach((c, i) =>
+      cube(g, w * 0.13, 0.55, 0.12, c, -w * 0.34 + i * w * 0.17, i % 2 ? 0.75 : 1.5, -back * d / 2));
+  } else if (f.type === 'cabinet') {
+    cube(g, w, 1.35, d, 0xb98a5a, 0, 0.68, 0);
+    for (const x of [-0.25, 0.25]) cube(g, 0.12, 0.35, 0.1, 0x333333, x, 0.8, -back * d / 2);
+  } else if (f.type === 'tv') {
+    cube(g, w, 0.7, d, 0x5b4636, 0, 0.35, 0);
+    cube(g, w * 0.9, 1.2, 0.18, 0x1b1d22, 0, 1.35, 0);
+    cube(g, w * 0.78, 0.95, 0.22, 0x4aa3d8, 0, 1.35, 0);
+  } else if (f.type === 'plant') {
+    cube(g, w * 0.65, 0.65, d * 0.65, 0xb5562f, 0, 0.33, 0);
+    cube(g, w, 0.8, d, 0x3f9e45, 0, 1.05, 0);
+    cube(g, w * 0.6, 0.55, d * 0.6, 0x56bd58, 0, 1.7, 0);
+  }
+  parent.add(g);
+}
+
+// 一層樓：inside 是室內（只畫目前這一層）；shell 是從外面看到的外牆
+const FLOOR_COLORS = [0xe8cfa0, 0xbcd9e6, 0xd8c3dc, 0xc7dcb4, 0xf0d6c0, 0xd5d5d5];
+const WALL_COLORS = [0xeee7d6, 0xd9c9a8, 0xbfd0c2, 0xd8bdb2, 0xbcc6d8, 0xcfc9c0];
+const TRIM_COLORS = [0x8a5a34, 0x6d7b8c, 0x4f7a5c, 0xa85a46, 0x4d5f8a, 0x6b6560];
+function buildFloor(layout, number) {
+  const g = new THREE.Group(), inside = new THREE.Group(), shell = new THREE.Group();
+  g.add(inside, shell);
+  const fw = W * SC, fd = H * SC, white = 0xf3f1ea;
+  const wallColor = WALL_COLORS[layout.theme], trim = TRIM_COLORS[layout.theme];
+  cube(g, fw + 1.4, 0.5, fd + 1.4, 0xd8d4c8, 0, -0.27, 0);
+  for (const room of layout.rooms) onPlan(inside, room, 0.04, FLOOR_COLORS[room.color]);
+  for (const wall of layout.walls) {
+    onPlan(inside, wall, WALL_H, wallColor);
+    onPlan(inside, R(wall.x - 1.5, wall.y - 1.5, wall.w + 3, wall.h + 3), 0.45, trim);   // 踢腳板
+  }
+  for (const f of layout.furniture) addFurniture(inside, f);
+  // 室內看到的外牆和窗戶
+  for (const side of [-1, 1]) {
+    cube(inside, fw + 0.8, WALL_H, 0.45, wallColor, 0, WALL_H / 2, side * (fd / 2 + 0.22));
+    cube(inside, 0.45, WALL_H, fd + 0.8, wallColor, side * (fw / 2 + 0.22), WALL_H / 2, 0);
+    for (let x = -fw / 2 + 6; x < fw / 2 - 3; x += 8) cube(inside, 2.6, 1.7, 0.1, 0x9fd8ff, x, 2.4, side * (fd / 2 - 0.02));
+    for (let z = -fd / 2 + 6; z < fd / 2 - 3; z += 8) cube(inside, 0.1, 1.7, 2.6, 0x9fd8ff, side * (fw / 2 - 0.02), 2.4, z);
+  }
+  // 從外面看的樣子
+  const top = FH - 0.5, midY = top / 2;
+  for (const side of [-1, 1]) {
+    const z = side * (fd / 2 + 0.5), x = side * (fw / 2 + 0.5);
+    cube(shell, fw + 1, top, 0.3, white, 0, midY, z);
+    cube(shell, 0.3, top, fd + 1, white, x, midY, 0);
+    for (let wxp = -fw / 2 + 5; wxp < fw / 2 - 2; wxp += 7) cube(shell, 3, 2, 0.5, 0x4d7f99, wxp, 2.4, z);
+    for (let wzp = -fd / 2 + 5; wzp < fd / 2 - 2; wzp += 7) cube(shell, 0.5, 2, 3, 0x4d7f99, x, 2.4, wzp);
+  }
+  // 老公寓的冷氣機
+  for (let i = 0; i < 4; i++)
+    cube(shell, 1.5, 0.9, 0.7, 0xb7bcc0, ((number * 13 + i * 19) % 61) - 30, 1.2, -fd / 2 - 0.9);
+  return { group: g, inside, shell };
+}
+
+function buildBuilding(data) {
+  if (view.tower) view.scene.remove(view.tower);
+  const tower = new THREE.Group();
+  const floors = [];
+  for (let f = 1; f <= data.floors; f++) {
+    const built = buildFloor(data.maps[f - 1], f);
+    built.group.position.y = (f - 1) * FH;
+    tower.add(built.group);
+    floors.push(built);
+  }
+  const fw = W * SC, fd = H * SC;
+  // 屋頂、水塔
+  const roof = new THREE.Group();
+  roof.position.y = data.floors * FH;
+  cube(roof, fw + 1.4, 0.5, fd + 1.4, 0xbab5a8, 0, -0.27, 0);
+  for (const x of [-9, 9]) {
+    cube(roof, 3.6, 3, 3.6, 0xc8ccd0, x, 2.2, -4);
+    for (const lx of [-1.4, 1.4]) cube(roof, 0.4, 0.8, 0.4, 0x555555, x + lx, 0.4, -4);
+  }
+  cube(roof, 11, 2.6, 0.4, 0xd9463b, 0, 1.8, 6);
+  const sign = makeLabel();
+  sign.set('都更預定地', '#ffe66d');
+  sign.position.set(0, 4.4, 6);
+  sign.scale.set(16, 3, 1);
+  sign.material.depthTest = true;
+  roof.add(sign);
+  tower.add(roof);
+  // 大門、小島和海
+  cube(floors[0].shell, 6, 3.4, 0.5, 0x6e4526, 0, 1.7, fd / 2 + 0.7);
+  cube(tower, fw + 18, 2, fd + 18, 0xd9c58b, 0, -1.55, 0);
+  cube(tower, fw + 12, 0.3, fd + 12, 0x7fbf5a, 0, -0.5, 0);
+  for (const [x, z] of [[-fw / 2 - 4, 16], [fw / 2 + 4, 17], [-fw / 2 - 4, -14], [fw / 2 + 4, -16]]) {
+    cube(tower, 0.7, 3, 0.7, 0x7a4f2b, x, 1.1, z);
+    cube(tower, 3, 2.2, 3, 0x3f9e45, x, 3.5, z);
+  }
+  cube(tower, 600, 1, 600, 0x2fa8d8, 0, -2.8, 0).castShadow = false;
+  view.scene.add(tower);
+  Object.assign(view, { tower, floors, roof });
+}
+
+function initView() {
+  const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x8fd3ff);
+  const camera = new THREE.PerspectiveCamera(55, W / H, 0.1, 900);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xaaa69a, 0.78));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.55);
+  sun.position.set(12, 28, 14);
+  scene.add(sun.target);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24 });
+  scene.add(sun);
+
+  const upStairs = makeStairs(true, 0x43b581), downStairs = makeStairs(false, 0xe8603c);
+  scene.add(upStairs, downStairs);
+
+  const player = makeGuy(0xffa42b, 0x2f6b3a, 0x7a4a1e);
+  // 電腦角色
+  const bots = Array.from({ length: CFG.teamSize.NAIL + CFG.teamSize.DEV - 1 }, () => makeGuy(0x2e9bff, 0x2b3550, 0xffd400));
+  const npcs = Array.from({ length: CFG.npcCount }, (_, i) =>
+    makeGuy(0xc9c9c9, [0x5a4a8a, 0x77553a, 0x3d6670][i % 3], [0x333333, 0x8b2f2f, 0xeeeeee, 0x5a3a1a][i % 4]));
+  for (const a of [player, ...bots, ...npcs]) scene.add(a.group);
+
+  view = { renderer, scene, camera, upStairs, downStairs, player, bots, npcs, papers: new Map(), width: 0,
+    unit: new THREE.BoxGeometry(1, 1, 1), sun };
+  // 首頁背景先蓋一棟展示用的樓
+  buildBuilding({ floors: 11, maps: makeBuilding(11) });
+}
+
+const SHIRT = { NAIL: 0xffa42b, DEV: 0x2e9bff };
+
+function draw() {
+  if (!view) return;
+  const { renderer, scene, camera } = view;
+  const cw = $('game').clientWidth;
+  if (cw && cw !== view.width) { view.width = cw; renderer.setSize(cw, cw * H / W, false); }
+
+  const p = S ? S.player : { floor: 1, x: W / 2, y: H / 2 };
+  const overview = !S || cam.overview;
+  const count = view.floors.length;
+  // 整棟樓往下移，讓目前這一層剛好在高度 0
+  view.tower.position.y = -(p.floor - 1) * FH;
+  view.floors.forEach((f, i) => {
+    const n = i + 1;
+    f.group.visible = overview || n <= p.floor;      // 在屋內時，上面的樓層先藏起來
+    f.inside.visible = !overview && n === p.floor;
+    f.shell.visible = overview || n < p.floor;
+  });
+  view.roof.visible = overview;
+  if (overview) {
+    const height = count * FH;
+    const yaw = S ? cam.yaw : Math.sin(performance.now() / 6000) * 0.55;
+    const far = Math.max(height * 1.35, 125);
+    const mid = height / 2 + view.tower.position.y;
+    camera.position.set(Math.sin(yaw) * far, mid + far * 0.25, Math.cos(yaw) * far);
+    camera.lookAt(0, mid, 0);
+  } else {
+    // 第三人稱：鏡頭跟在人物背後；撞到牆馬上拉近，離開牆再慢慢拉遠
+    const room = cameraRoom(p, cam.yaw, cam.pitch, cam.dist);
+    cam.now = room < cam.now ? room : cam.now + (room - cam.now) * 0.15;
+    const flat = Math.cos(cam.pitch) * cam.now;
+    const px = wx(p.x), pz = wz(p.y);
+    const height = Math.min(CAM_TOP, EYE + Math.sin(cam.pitch) * cam.now + 0.4);
+    camera.position.set(px + Math.sin(cam.yaw) * flat, height, pz + Math.cos(cam.yaw) * flat);
+    camera.lookAt(px - Math.sin(cam.yaw) * 2, EYE + 0.55 - Math.sin(cam.pitch) * 2, pz - Math.cos(cam.yaw) * 2);   // 視線稍微抬高，自己才不會擋住前方
+    view.sun.position.set(px + 8, 28, pz + 10);
+    view.sun.target.position.set(px, 0, pz);
+  }
+  const fov = overview ? 55 : 68;
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+
+  view.player.group.visible = !!S && (overview || cam.now > 2);   // 鏡頭貼太近時不畫自己
+  if (!S) for (const guy of view.bots) guy.group.visible = false;
+  view.upStairs.visible = !!S && p.floor < S.floors;
+  view.downStairs.visible = !!S && p.floor > 1;
+  // 樓梯的位置跟著目前這一層走
+  if (S) for (const [mesh, dir] of [[view.upStairs, 1], [view.downStairs, -1]]) {
+    const at = stairOn(p.floor, dir);
+    if (!at) continue;
+    mesh.position.set(wx(at.x), 0, wz(at.y));
+    mesh.userData.arrow.visible = dist(p, at) > 90;   // 走到樓梯上就收起箭頭，才不會擋住人
+  }
+
+  view.npcs.forEach((guy, i) => {
+    const n = S && S.npcs[i];
+    guy.group.visible = !!n && n.floor === p.floor;
+    if (!guy.group.visible) return;
+    guy.paint(n.owner ? SHIRT[n.owner] : 0xc9c9c9);
+    guy.place(n);
+    guy.label.set(n.busy ? '交涉中…' : n.owner ? `支持${NAME[n.owner]}` : '住戶・未表態', n.owner ? COLOR[n.owner] : '#ffffff');
+  });
+
+  const alive = new Set(S ? S.evidence : []);
+  for (const [e, mesh] of view.papers)
+    if (!alive.has(e)) {
+      scene.remove(mesh);
+      mesh.traverse(o => o.geometry && o.geometry.dispose());
+      view.papers.delete(e);
+    }
+  const t = performance.now() / 1000;
+  for (const e of alive) {
+    let mesh = view.papers.get(e);
+    if (!mesh) { mesh = makePaper(); scene.add(mesh); view.papers.set(e, mesh); }
+    mesh.visible = e.floor === p.floor;
+    mesh.position.set(wx(e.x), 1.0 + Math.sin(t * 3 + e.x) * 0.18, wz(e.y));
+    mesh.rotation.y = t * 2;
+  }
+
+  for (const stairs of [view.upStairs, view.downStairs]) {
+    stairs.userData.arrow.position.y = 3.7 + Math.sin(t * 4) * 0.3;
+    stairs.userData.arrow.rotation.y = t * 2;
+  }
+  let tip = '';
+  if (S) {
+    view.player.paint(SHIRT[side], side === 'DEV');
+    view.player.place(p);
+    const m = money();
+    const who = a => a === S.player ? '你' : a.name;
+    const headText = a => a.faction === 'DEV' ? `${who(a)}・利益 ${fmt(m.DEV)}` : `${who(a)} ${signed(earned(a))}`;
+    view.player.label.set(headText(S.player), COLOR[side]);
+    view.bots.forEach((guy, i) => {
+      const b = S.bots[i];
+      guy.group.visible = !!b && b.floor === p.floor;
+      if (!guy.group.visible) return;
+      guy.paint(SHIRT[b.faction], b.faction === 'DEV');
+      guy.place(b);
+      guy.label.set(headText(b), COLOR[b.faction]);
+    });
+    const near = nearbyNpc();
+    if (near && near.owner !== side && S.running) tip = cooling(side, p.floor) ? '這一層冷卻中，暫時不能交涉' : '按空白鍵交涉';
+    if (atStair(p, 1)) tip = '按 E 上樓';
+    if (atStair(p, -1)) tip = '按 Q 下樓';
+  }
+  $('floorTag').textContent = !S ? '' : cam.overview ? `整棟樓（你在 ${p.floor} 樓，按 V 返回）` : `${p.floor} 樓`;
+  $('tip').textContent = tip;
+  renderer.render(scene, camera);
+}
+
+// 拖曳轉視角、滾輪拉遠近
+let drag = null;
+$('game').addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; $('game').setPointerCapture(e.pointerId); });
+$('game').addEventListener('pointermove', e => {
+  if (!drag) return;
+  cam.yaw -= (e.clientX - drag.x) * 0.008;
+  cam.pitch = Math.min(0.45, Math.max(-0.05, cam.pitch + (e.clientY - drag.y) * 0.004));
+  drag = { x: e.clientX, y: e.clientY };
+});
+for (const ev of ['pointerup', 'pointercancel']) $('game').addEventListener(ev, () => drag = null);
+$('game').addEventListener('wheel', e => {
+  e.preventDefault();
+  cam.dist = Math.min(11, Math.max(4, cam.dist + e.deltaY * 0.01));
+}, { passive: false });
+
+function loop() {
+  if (S) { syncRps(); drawHud(); }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// 用 e.code 判斷按鍵，開著中文輸入法也能玩
+addEventListener('keydown', e => {
+  if (!S || !S.running) return;
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (S.player.talking) {
+    const hand = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
+    if (hand !== undefined && !e.repeat) playHand(hand);
+    if (e.code === 'Escape') leaveTalk();
+    return;
+  }
+  keys.add(e.code);
+  if (e.repeat) return;
+  if (e.code === 'KeyE') changeFloor(1);
+  if (e.code === 'KeyQ') changeFloor(-1);
+  if (e.code === 'Space') startTalk();
+  if (e.code === 'KeyV') cam.overview = !cam.overview;
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+// 避免按鈕保有焦點時，按空白鍵誤觸按鈕
+document.addEventListener('click', e => { if (e.target.tagName === 'BUTTON') e.target.blur(); });
+
+// ───────── 4 人連線：房主的電腦負責計算，其他人連到房主 ─────────
+const PREFIX = 'dugeng-game-v1-';
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // 拿掉容易看錯的字
+const LOST_MS = 10000;   // 這麼久沒消息就當作斷線
+const freshNet = () => ({ peer: null, conn: null, isHost: false, code: '', seats: [null, null, null, null], mySeat: -1, heard: 0 });
+let net = freshNet();
+
+const netMsg = text => { $('netMsg').textContent = text; };
+const nickname = () => ($('nick').value.trim() || '玩家').slice(0, 8);
+const cleanName = v => String(v ?? '').trim().slice(0, 8) || '玩家';
+function send(conn, msg) { if (conn && conn.open) conn.send(msg); }
+function broadcast(msg) { for (const seat of net.seats) if (seat && seat.conn) send(seat.conn, msg); }
+
+const showMarket = () => { $('hMarket').textContent = $('helpMarket').textContent = fmt(CFG.market[roundSec]); };
+function showStart() {
+  $('startInfo').textContent = `市價 ${fmt(CFG.market[roundSec])}，釘子戶起始賠償金 ${fmt(CFG.startNail[roundSec])}`;
+  showMarket();
+  document.querySelectorAll('[data-sec]').forEach(b => {
+    b.classList.toggle('on', Number(b.dataset.sec) === roundSec);
+    b.disabled = !net.isHost;
+  });
+}
+
+function showHome(message = '') {
+  S = null;
+  closeAll();
+  $('menu').classList.add('show');
+  $('home').hidden = false;
+  $('lobby').hidden = true;
+  $('host').disabled = $('join').disabled = false;
+  netMsg(message);
+  if (view) buildBuilding({ floors: 11, maps: makeBuilding(11) });
+}
+
+function backToLobby() {
+  S = null;
+  closeAll();
+  $('menu').classList.add('show');
+  $('home').hidden = true;
+  $('lobby').hidden = false;
+}
+
+// names：四個座位上的名字（null 是空位）
+function renderLobby(names) {
+  $('roomCode').textContent = net.code;
+  $('seats').replaceChildren(...SEATS.map((faction, i) => {
+    const btn = document.createElement('button');
+    btn.textContent = `${faction === 'DEV' ? '🔵' : '🟠'} ${seatTitle(i)}：${names[i] ?? '空位'}${i === net.mySeat ? '（你）' : ''}`;
+    btn.className = i === net.mySeat ? 'on' : '';
+    btn.disabled = names[i] !== null;
+    btn.onclick = () => net.isHost ? moveSeat('host', i) : send(net.conn, { t: 'seat', seat: i });
+    return btn;
+  }));
+  $('start').hidden = !net.isHost;
+  const people = names.filter(n => n !== null).length;
+  $('start').textContent = `開始遊戲（三戰兩勝，目前 ${people} 位真人）`;
+  netMsg(net.isHost ? (people < 4 ? '把房號或邀請網址傳給朋友，等大家進來再開始。' : '4 人到齊了，可以開始！') : '已進入房間，等房主開始。');
+  showStart();
+}
+
+// ── 房主端 ──
+const seatNames = () => net.seats.map(x => x ? x.name : null);
+function sendLobby() {
+  net.seats.forEach((seat, i) => seat && seat.conn && send(seat.conn, { t: 'lobby', names: seatNames(), sec: roundSec, seat: i }));
+  net.mySeat = net.seats.findIndex(x => x && x.id === 'host');
+  if (!S) renderLobby(seatNames());
+}
+
+function moveSeat(id, to) {
+  const from = net.seats.findIndex(x => x && x.id === id);
+  if (S || from < 0 || ![0, 1, 2, 3].includes(to) || net.seats[to]) return;
+  net.seats[to] = net.seats[from];
+  net.seats[from] = null;
+  sendLobby();
+}
+
+function dropGuest(conn) {
+  if (!net.isHost) return;
+  const i = net.seats.findIndex(x => x && x.conn === conn);
+  if (i < 0) return;
+  const { name } = net.seats[i];
+  net.seats[i] = null;
+  conn.close();
+  if (S) {   // 比賽中斷線，由電腦接手
+    const a = S.actors[i];
+    hostLeaveTalk(a);
+    a.ai = true; a.goal = null; a.wait = CFG.botThinkMs;
+    a.name = `電腦${seatTitle(i)}`;
+    announce(`${name} 離線了，改由電腦代打。`);
+  } else sendLobby();
+}
+
+function onGuestMessage(conn, msg) {
+  if (!msg || typeof msg !== 'object') return;
+  conn.heard = performance.now();
+  const i = net.seats.findIndex(x => x && x.conn === conn);
+  if (msg.t === 'join') {
+    if (i >= 0) return;
+    const free = [1, 2, 3, 0].find(k => !net.seats[k]);
+    if (S || free === undefined) {
+      send(conn, { t: 'reject', text: S ? '這個房間正在比賽中，請等這場打完再加入。' : '房間已經滿了。' });
+      setTimeout(() => conn.close(), 800);
+      return;
+    }
+    net.seats[free] = { id: conn.peer, name: cleanName(msg.name), conn };
+    sendLobby();
+    return;
+  }
+  if (i < 0) return;
+  if (msg.t === 'seat') return moveSeat(conn.peer, msg.seat);
+  if (!S) return;
+  const a = S.actors[i];
+  if (msg.t === 'pos') {
+    if (!S.running || a.talking || msg.no !== roundNo) return;
+    const { x, y, floor } = msg;
+    if (![x, y].every(Number.isFinite) || !Number.isInteger(floor) || floor < 1 || floor > S.floors) return;
+    a.floor = floor;
+    a.x = Math.max(0, Math.min(W, x));
+    a.y = Math.max(0, Math.min(H, y));
+  } else if (msg.t === 'talk') hostTalk(a);
+  else if (msg.t === 'hand') hostHand(a, msg.hand);
+  else if (msg.t === 'leave') hostLeaveTalk(a);
+}
+
+// 把目前的戰況打包傳給大家
+function snapshot() {
+  return {
+    no: roundNo, left: S.left, cooldown: S.cooldown,
+    actors: S.actors.map(a => [a.floor, a.x, a.y, a.picked, a.talking ? a.talking.id : 0, a.name]),
+    npcs: S.npcs.map(n => [n.floor, n.x, n.y, n.owner, n.by ? n.by.seat : -1, n.busy]),
+    evidence: S.evidence.map(e => [e.id, e.floor, e.x, e.y]),
+  };
+}
+
+// ── 加入者端 ──
+function applyState(st) {
+  if (!S || st.no !== roundNo) return;
+  S.left = st.left;
+  S.cooldown = st.cooldown;
+  while (S.npcs.length < st.npcs.length) S.npcs.push({ id: S.npcs.length + 1 });
+  st.npcs.forEach(([floor, x, y, owner, by, busy], i) =>
+    Object.assign(S.npcs[i], { floor, x, y, owner, by: by < 0 ? null : S.actors[by], busy }));
+  st.actors.forEach(([floor, x, y, picked, talking, name], i) => {
+    const a = S.actors[i];
+    Object.assign(a, { picked, name, talking: talking ? S.npcs[talking - 1] : null });
+    if (a !== S.player) Object.assign(a, { floor, x, y });   // 自己的位置以自己這邊為準
+  });
+  // 紙張沿用原本的物件，畫面才不會一直重做模型
+  const old = new Map(S.evidence.map(e => [e.id, e]));
+  S.evidence = st.evidence.map(([id, floor, x, y]) => old.get(id) || { id, floor, x, y });
+}
+
+function sendPosition() {
+  if (!S || !S.running) return;
+  const { x, y, floor } = S.player;
+  send(net.conn, { t: 'pos', x, y, floor, no: roundNo });
+}
+
+function onHostMessage(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  net.heard = performance.now();
+  if (msg.t === 'lobby') {
+    if (S) backToLobby(); else if ($('lobby').hidden) backToLobby();
+    net.mySeat = msg.seat;
+    roundSec = msg.sec;
+    renderLobby(msg.names);
+  } else if (msg.t === 'start') {
+    initRound(msg.setup);
+    applyState(msg.state);
+  } else if (msg.t === 'state') applyState(msg.state);
+  else if (msg.t === 'result' && S) showResult(msg.result);
+  else if (msg.t === 'say') say(String(msg.text));
+  else if (msg.t === 'rps') $('rpsText').textContent = String(msg.text);
+  else if (msg.t === 'reject') leaveRoom(String(msg.text));
+}
+
+function leaveRoom(message = '') {
+  const old = net;
+  net = freshNet();
+  if (old.peer) old.peer.destroy();
+  showHome(message);
+}
+
+const peerError = e => ({
+  'peer-unavailable': '找不到這個房間，請確認房號。',
+  'network': '連不上配對服務，請檢查網路。',
+  'browser-incompatible': '這個瀏覽器不支援連線，請改用 Chrome。',
+}[e.type] || `連線發生問題（${e.type}），請再試一次。`);
+
+function createRoom(tries = 0) {
+  $('host').disabled = $('join').disabled = true;
+  netMsg('建立房間中…');
+  const code = Array.from({ length: 5 }, () => CODE_CHARS[randInt(0, CODE_CHARS.length - 1)]).join('');
+  const peer = new Peer(PREFIX + code);
+  net = { ...freshNet(), peer, isHost: true, code };
+  const timer = setTimeout(() => { if (net.peer === peer && !peer.open) leaveRoom('建立房間逾時，請檢查網路後再試。'); }, 15000);
+  peer.on('open', () => {
+    clearTimeout(timer);
+    net.seats[0] = { id: 'host', name: nickname(), conn: null };
+    wins = { NAIL: 0, DEV: 0 };
+    backToLobby();
+    sendLobby();
+  });
+  peer.on('connection', conn => {
+    conn.heard = performance.now();
+    conn.on('data', msg => net.peer === peer && onGuestMessage(conn, msg));
+    conn.on('close', () => net.peer === peer && dropGuest(conn));
+  });
+  // 和配對服務斷線不影響已經連上的人，重新連上才能讓新朋友加入
+  peer.on('disconnected', () => setTimeout(() => { if (net.peer === peer && !peer.destroyed) peer.reconnect(); }, 2000));
+  peer.on('error', e => {
+    if (net.peer !== peer) return;
+    if (e.type === 'unavailable-id' && tries < 3) { clearTimeout(timer); peer.destroy(); return createRoom(tries + 1); }
+    if (!peer.open && !net.seats[0]) { clearTimeout(timer); leaveRoom(peerError(e)); }
+  });
+}
+
+function joinRoom() {
+  const code = $('codeIn').value.trim().toUpperCase();
+  if (code.length !== 5) return netMsg('房號是 5 個英文字母或數字。');
+  $('host').disabled = $('join').disabled = true;
+  netMsg('連線中…');
+  const peer = new Peer();
+  net = { ...freshNet(), peer, code };
+  const timer = setTimeout(() => { if (net.peer === peer && !net.heard) leaveRoom('連不上房間。請確認房號，或換一個網路再試。'); }, 15000);
+  peer.on('open', () => {
+    const conn = peer.connect(PREFIX + code, { reliable: true });
+    net.conn = conn;
+    conn.on('open', () => send(conn, { t: 'join', name: nickname() }));
+    conn.on('data', msg => { if (net.peer === peer) { clearTimeout(timer); onHostMessage(msg); } });
+    conn.on('close', () => { if (net.peer === peer) leaveRoom('和房主的連線中斷了。'); });
+  });
+  peer.on('error', e => { if (net.peer === peer && (!net.heard || e.type === 'peer-unavailable')) { clearTimeout(timer); leaveRoom(peerError(e)); } });
+}
+
+// ── 背景計時器：分頁切到背景時，一般計時會變很慢，房主一切走大家就卡住，所以另開一個來打拍子 ──
+let lastTick = performance.now(), lastSync = 0, lastPing = 0;
+function tick() {
+  const now = performance.now();
+  let ms = Math.min(500, now - lastTick);
+  lastTick = now;
+  while (ms > 0) { update(Math.min(50, ms)); ms -= 50; }
+  if (!net.peer) return;
+  if (net.isHost) {
+    if (S && S.running && now - lastSync >= 50) { lastSync = now; broadcast({ t: 'state', state: snapshot() }); }
+    for (const seat of net.seats) if (seat && seat.conn && now - seat.conn.heard > LOST_MS) dropGuest(seat.conn);
+    if (now - lastPing > 2000) { lastPing = now; broadcast({ t: 'ping' }); }
+  } else {
+    sendPosition();
+    if (now - lastPing > 2000) { lastPing = now; send(net.conn, { t: 'ping' }); }
+    if (net.heard && now - net.heard > LOST_MS) leaveRoom('很久沒收到房主的消息，連線中斷了。');
+  }
+}
+new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' }))).onmessage = tick;
+
+document.querySelectorAll('[data-sec]').forEach(btn => btn.onclick = () => {
+  if (!net.isHost || S) return;
+  roundSec = Number(btn.dataset.sec);
+  sendLobby();
+});
+$('host').onclick = () => createRoom();
+$('join').onclick = joinRoom;
+$('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+$('quit').onclick = () => leaveRoom();
+$('start').onclick = () => { if (!net.isHost) return; wins = { NAIL: 0, DEV: 0 }; roundNo = 1; newRound(); };
+$('copy').onclick = () => {
+  const link = `${location.origin}${location.pathname}?room=${net.code}`;
+  Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(link))
+    .then(() => netMsg('邀請網址已複製。'), () => netMsg(link));
+};
+addEventListener('pagehide', () => net.peer && net.peer.destroy());
+$('codeIn').value = (new URLSearchParams(location.search).get('room') || '').slice(0, 5).toUpperCase();
+showStart();
+document.querySelectorAll('[data-hand]').forEach(b => b.onclick = () => playHand(Number(b.dataset.hand)));
+$('rpsLeave').onclick = leaveTalk;
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+
+if (window.THREE) initView();
+if (!window.THREE || !window.Peer) {
+  $('host').disabled = $('join').disabled = true;
+  netMsg('遊戲元件載入失敗，請確認網路後重新整理。');
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
