@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>都更大作戰（4 人連線版）</title>
+<title>都更大作戰（3 對 3 連線版）</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; padding: 10px 16px; background: #1d1f24; color: #eee; font-family: system-ui, "PingFang TC", sans-serif; }
@@ -21,15 +21,27 @@
   #stage { justify-content: center; }
   /* 寬度同時受視窗高度限制，畫面才不會超出視窗；最小仍保留可玩的大小 */
   #view { flex: 0 1 max(560px, calc((100vh - 280px) * 760 / 440)); min-width: 0; position: relative; }
-  #full { margin: 0 0 0 auto; padding: 6px 14px; font-size: 14px; }
+  #sound { margin: 0 0 0 auto; padding: 6px 14px; font-size: 14px; }
+  #full { margin: 0; padding: 6px 14px; font-size: 14px; }
   :fullscreen { background: #1d1f24; overflow: auto; }
   #game { display: block; width: 100%; aspect-ratio: 760 / 440; background: #8fd3ff; border-radius: 8px; cursor: grab; touch-action: none; }
   #game:active { cursor: grabbing; }
   #floorTag, #tip { position: absolute; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.55); border-radius: 8px; padding: 4px 14px; pointer-events: none; white-space: nowrap; }
-  #floorTag { top: 8px; font-size: 20px; font-weight: bold; }
+  #floorTag { top: 8px; left: auto; right: 8px; transform: none; font-size: 20px; font-weight: bold; }   /* 右上角 */
   #tip { bottom: 10px; color: #ffe08a; font-size: 14px; }
   #floorTag:empty, #tip:empty { display: none; }
-  #tower { width: 170px; flex: none; background: #2b2e36; border-radius: 8px; padding: 6px; font-size: 12px; }
+  /* 住戶表態的大字通知：顯示 2 秒後消失 */
+  #joinNotice { position: absolute; z-index: 1; top: 8px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); padding: 8px 20px; border: 3px solid currentColor; border-radius: 10px; background: rgba(0,0,0,.78); text-align: center; font-size: 22px; font-weight: bold; pointer-events: none; }
+  #joinNotice small { display: block; font-size: 14px; color: #fff; font-weight: normal; }
+  #joinNotice.NAIL { color: #ffb347; }
+  #joinNotice.DEV { color: #5bc0ff; }
+  /* 樓層列表目前不顯示；要恢復就把下面的 display: none 改回 flex */
+  #side { width: 170px; flex: none; display: none; flex-direction: column; gap: 8px; }
+  /* 我收集到的數量：放在遊戲畫面右下方 */
+  #mine { position: absolute; right: 8px; bottom: 46px; display: flex; flex-direction: column; background: rgba(0,0,0,.6); border-radius: 8px; padding: 4px 12px; font-size: 14px; pointer-events: none; white-space: nowrap; }
+  #mine[hidden] { display: none; }
+  #mine b { margin-left: 4px; font-size: 20px; color: #ffe08a; font-variant-numeric: tabular-nums; }
+  #tower { background: #2b2e36; border-radius: 8px; padding: 6px; font-size: 12px; }
   .floor { display: flex; justify-content: space-between; padding: 3px 6px; border-radius: 4px; white-space: nowrap; }
   .floor.here { background: #4d5260; font-weight: bold; }
   #msg { min-height: 22px; margin: 8px 0; color: #ffe08a; }
@@ -50,34 +62,38 @@
   @media (max-width: 700px) {
     #stage { flex-direction: column; align-items: stretch; }
     #view { flex: none; width: 100%; }
-    #tower { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+    #side { width: 100%; }
+    #tower { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
   }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <h1>都更大作戰（4 人連線版）</h1>
+  <h1>都更大作戰（3 對 3 連線版）</h1>
   <div id="hud">
     <div class="box">第 <b id="hRound">1</b> 局</div>
     <div class="box">剩餘 <b id="hTime">0</b> 秒</div>
     <div class="box" id="money">
       <span class="dev">建設公司利益 <b id="hDev"></b>（<span id="wDev">0</span> 勝）</span>
-      <span id="market">市價 <b id="hMarket">3,000萬</b></span>
+      <span id="market"><b>金額多的贏</b></span>
       <span class="nail">釘子戶賠償金 <b id="hNail"></b>（<span id="wNail">0</span> 勝）</span>
     </div>
     <div class="box" id="hCool">雙方各樓層都可以交涉</div>
+    <button id="sound" aria-pressed="true">🔊 音效開</button>
     <button id="full">⛶ 全螢幕</button>
   </div>
   <div id="stage">
-    <div id="view"><canvas id="game"></canvas><div id="floorTag"></div><div id="tip"></div></div>
-    <div id="tower"></div>
+    <div id="view"><canvas id="game"></canvas><div id="floorTag"></div><div id="tip"></div><div id="mine" aria-label="我收集到的數量" hidden><span>📄 黑函 <b id="myPapers">× 0</b></span><span>👤 住戶 <b id="myNpcs">× 0</b></span></div><div id="joinNotice" role="status" hidden></div></div>
+    <div id="side">
+      <div id="tower"></div>
+    </div>
   </div>
   <div id="msg"></div>
   <div id="help">
     移動：<b>W／S</b>（或 ↑↓）前進後退，<b>A／D</b> 左右平移　｜　轉視角：按 <b>← →</b> 或用滑鼠拖曳（滾輪可拉近拉遠）　｜　看整棟樓外觀：按 <b>V</b><br>
    　上下樓：站到樓梯上按 <b>E</b>（上樓）或 <b>Q</b>（下樓），每層樓梯位置不同　｜　交涉：靠近住戶按 <b>空白鍵</b><br>
-    時間到時，釘子戶全隊賠償金達到 <b id="helpMarket">3,000萬</b> 就贏，沒達到則建設公司贏。雙方互扣：一邊賺多少，另一邊就少多少。<br>
-    撿到小物件（黃色紙張）50萬，收服住戶 100萬，住戶可以搶回來。猜輸的陣營在那一層要等 30 秒（右邊 ⏳ 是你的冷卻秒數，🟠 是其他釘子戶、🔵 是建設公司）。
+    3 對 3，雙方起始金額一樣。時間到時，<b>金額多的一方贏</b>（比釘子戶全隊賠償金和建設公司利益；一樣多算平手，那一局不算、重打）。雙方互扣：一邊賺多少，另一邊就少多少。<br>
+    撿到一封黑函（黃色小物件）<b id="helpEvidence"></b>，猜拳贏了收服住戶 <b id="helpNpc"></b>（金額依每局時間不同），對方也可以搶走。猜輸時住戶不會加入任何一方，只是你的陣營全隊在那一層要等 30 秒（上方會顯示各樓層的冷卻秒數）。
   </div>
 </div>
 
@@ -87,7 +103,7 @@
     <p><input id="nick" maxlength="8" placeholder="你的暱稱" autocomplete="off"></p>
     <p><button id="host">建立房間（當房主）</button></p>
     <p><input id="codeIn" maxlength="5" placeholder="房號" size="8" autocomplete="off"><button id="join">加入房間</button></p>
-    <p class="small">4 人連線：建設公司 1 人對釘子戶 3 人<br>請用<b>電腦鍵盤</b>玩（手機無法操作）<br>W／S 前後、A／D 平移、← → 轉視角<br>空白鍵交涉、E 上樓、Q 下樓</p>
+    <p class="small">最多 6 人連線：建設公司 3 人對釘子戶 3 人<br>請用<b>電腦鍵盤</b>玩（手機無法操作）<br>W／S 前後、A／D 平移、← → 轉視角<br>空白鍵交涉、E 上樓、Q 下樓</p>
   </div>
   <div id="lobby" hidden>
     <div class="small">房號</div>
@@ -122,12 +138,11 @@
 // 可調整的數值
 const CFG = {
   // 金額單位都是「萬元」
-  evidenceMoney: 50, npcMoney: 100,
-  // 釘子戶起始賠償金，依每局秒數分開設定（時間越長撿得越多，起始就越低）
-  startNail: { 60: 2700, 90: 2450, 180: 3250 }, startDev: 5000,
-  // 市價（釘子戶要達到的目標），也依每局秒數分開設定
-  market: { 60: 3000, 90: 3000, 180: 4500 },
-  teamSize: { NAIL: 3, DEV: 1 },
+  // 每封黑函、每位住戶值多少，依每局秒數分開設定（時間越短，收一次越值錢）
+  evidenceMoney: { 60: 150, 90: 100, 180: 35 },
+  npcMoney: { 60: 300, 90: 200, 180: 70 },
+  startMoney: 5000,   // 雙方起始金額一樣
+  teamSize: { NAIL: 3, DEV: 3 },
   cooldownMs: 30000,
   playerSpeed: 220, botSpeed: 130,
   npcCount: 20, evidencePerFloor: 3,
@@ -159,6 +174,174 @@ const randInt = (a, b) => Math.floor(rand(a, b + 1));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const other = f => f === 'NAIL' ? 'DEV' : 'NAIL';
 const say = t => { $('msg').textContent = t; };
+
+// ───────── 音效：直接用瀏覽器合成，不需要另外下載音檔 ─────────
+let audio = null, master = null, soundOn = true;
+try { soundOn = localStorage.getItem('dugeng-sound') !== 'off'; } catch {}
+
+// 混音台：主音量 → 壓限器（很多聲音疊在一起也不會破音），另外分一路做殿堂回音
+let reverb = null, hiss = null;
+function setupAudio(ctx) {
+  audio = ctx;
+  master = ctx.createGain();
+  master.gain.value = 0.8;
+  const limiter = ctx.createDynamicsCompressor();
+  Object.assign(limiter.threshold, { value: -10 });
+  Object.assign(limiter.ratio, { value: 8 });
+  Object.assign(limiter.attack, { value: 0.003 });
+  master.connect(limiter).connect(ctx.destination);
+
+  const rate = ctx.sampleRate;
+  // 回音的形狀：一段越來越小聲的雜訊
+  const tail = ctx.createBuffer(2, rate * 1.6, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = tail.getChannelData(ch);
+    for (let k = 0; k < data.length; k++) data[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / data.length, 3);
+  }
+  const room = ctx.createConvolver();
+  room.buffer = tail;
+  reverb = ctx.createGain();
+  reverb.gain.value = 0.35;
+  reverb.connect(room).connect(master);
+
+  hiss = ctx.createBuffer(1, rate * 2, rate);
+  const data = hiss.getChannelData(0);
+  for (let k = 0; k < data.length; k++) data[k] = Math.random() * 2 - 1;
+}
+
+// 瀏覽器規定要玩家點過或按過鍵，才能開始發出聲音
+function unlockAudio() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!audio) setupAudio(new Ctx());
+  if (audio.state === 'suspended') audio.resume().catch(() => {});
+}
+addEventListener('pointerdown', unlockAudio);
+addEventListener('keydown', unlockAudio);
+
+// 音量包絡：快速出聲、慢慢收掉；wet 是送進回音的比例
+function envelope(source, t, len, vol, wet, attack = 0.008) {
+  const gain = audio.createGain();
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(vol, t + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  source.connect(gain);
+  gain.connect(master);
+  if (wet) {
+    const send = audio.createGain();
+    send.gain.value = wet;
+    gain.connect(send).connect(reverb);
+  }
+}
+// 一個音：頻率、幾秒後開始、長度、音色、音量、結尾滑到的頻率、回音量
+function tone(freq, at, len, type = 'sine', vol = 0.3, to = freq, wet = 0) {
+  const t = audio.currentTime + at;
+  const osc = audio.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(to, t + len);
+  envelope(osc, t, len, vol, wet);
+  osc.start(t);
+  osc.stop(t + len + 0.02);
+}
+// 水晶鈴聲：基本音疊上幾個高泛音
+function bell(freq, at, len = 0.7, vol = 0.18) {
+  [[1, 1], [2, 0.45], [2.76, 0.25], [5.4, 0.1]].forEach(([ratio, level], k) =>
+    tone(freq * ratio, at, len / (1 + k * 0.5), 'sine', vol * level, freq * ratio, 0.8));
+}
+// 銅管：兩個略微錯開的鋸齒波，聲音由悶轉亮
+function brass(freq, at, len = 0.4, vol = 0.1) {
+  const t = audio.currentTime + at;
+  const filter = audio.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(600, t);
+  filter.frequency.exponentialRampToValueAtTime(4200, t + 0.08);
+  filter.frequency.exponentialRampToValueAtTime(1500, t + len);
+  for (const detune of [-9, 9]) {
+    const osc = audio.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq;
+    osc.detune.value = detune;
+    osc.connect(filter);
+    osc.start(t);
+    osc.stop(t + len + 0.02);
+  }
+  envelope(filter, t, len, vol, 0.6, 0.025);
+}
+// 雜訊：拿來做鈸、呼嘯聲、腳步
+function noise(at, len, vol, from, to = from, type = 'bandpass', wet = 0, attack = 0.008) {
+  const t = audio.currentTime + at;
+  const src = audio.createBufferSource();
+  src.buffer = hiss;
+  const filter = audio.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.setValueAtTime(from, t);
+  filter.frequency.exponentialRampToValueAtTime(to, t + len);
+  src.connect(filter);
+  envelope(filter, t, len, vol, wet, attack);
+  src.start(t, Math.random() * 0.5);
+  src.stop(t + len + 0.02);
+}
+const kick = (at, vol = 0.5) => tone(150, at, 0.28, 'sine', vol, 40, 0.15);   // 大鼓
+const cymbal = (at, len = 0.9, vol = 0.16) => noise(at, len, vol, 7000, 5000, 'highpass', 0.5);
+const chord = (list, at, len, vol) => list.forEach(f => brass(f, at, len, vol));
+const arp = (list, gap, len, vol, at = 0) => list.forEach((f, k) => bell(f, at + k * gap, len, vol));
+// 一串閃亮亮的星星聲
+const sparkle = (at, count = 8, vol = 0.07) => {
+  for (let k = 0; k < count; k++) bell([2093, 2349, 2637, 3136, 3520, 4186][k % 6], at + k * 0.045, 0.35, vol);
+};
+
+const SOUNDS = {
+  click:   () => { bell(1318, 0, 0.18, 0.1); noise(0, 0.04, 0.08, 3000); },
+  enter:   () => { arp([784, 1047, 1568], 0.09, 0.7, 0.18); sparkle(0.28, 4, 0.05); },
+  start:   () => {   // 開場號角
+    noise(0, 0.5, 0.12, 300, 6000, 'bandpass', 0.4, 0.4);
+    [[392, 0.1], [523, 0.24], [659, 0.38]].forEach(([f, at]) => brass(f, at, 0.2, 0.13));
+    chord([523, 659, 784, 1047], 0.54, 0.9, 0.085);
+    kick(0.54); cymbal(0.54, 1.2);
+    sparkle(0.62, 10);
+  },
+  step:    () => { tone(120, 0, 0.08, 'sine', 0.26, 55); noise(0, 0.05, 0.09, 900, 400); },
+  pickup:  () => { arp([1047, 1319, 1568, 2093], 0.055, 0.5, 0.16); sparkle(0.2, 6); },
+  talk:    () => { noise(0, 0.3, 0.1, 500, 3500, 'bandpass', 0.4, 0.2); kick(0, 0.35); arp([440, 554, 659], 0.09, 0.5, 0.2, 0.08); },
+  tie:     () => { [0, 0.17].forEach(at => { chord([440, 466], at, 0.14, 0.08); kick(at, 0.25); }); bell(932, 0.34, 0.5, 0.12); },
+  win:     () => {   // 自己收服住戶：最盛大
+    arp([523, 659, 784, 1047, 1319, 1568], 0.065, 0.6, 0.15);
+    [0, 0.13, 0.26].forEach(at => kick(at, 0.35));
+    chord([523, 659, 784, 1047], 0.42, 0.85, 0.09);
+    kick(0.42); cymbal(0.42, 1.1);
+    sparkle(0.5, 14);
+  },
+  lose:    () => {
+    [[392, 0], [370, 0.2], [349, 0.4]].forEach(([f, at]) => { brass(f, at, 0.2, 0.12); brass(f / 2, at, 0.2, 0.09); });
+    brass(262, 0.6, 0.8, 0.13); brass(131, 0.6, 0.8, 0.11);
+    kick(0.6, 0.55); tone(220, 0.6, 0.9, 'triangle', 0.18, 55, 0.5);
+  },
+  good:    () => { arp([784, 988, 1175, 1568], 0.08, 0.7, 0.18); sparkle(0.3, 6, 0.05); },
+  bad:     () => { [0, 0.2].forEach(at => chord([311, 330, 466], at, 0.17, 0.065)); kick(0, 0.4); kick(0.2, 0.4); noise(0.2, 0.6, 0.08, 2000, 200, 'lowpass', 0.5); },
+  up:      () => { noise(0, 0.45, 0.1, 300, 4000, 'bandpass', 0.4, 0.15); arp([523, 659, 784, 1047, 1319], 0.055, 0.35, 0.12); },
+  down:    () => { noise(0, 0.45, 0.1, 4000, 300, 'bandpass', 0.4, 0.05); arp([1319, 1047, 784, 659, 523], 0.055, 0.35, 0.12); },
+  deny:    () => { tone(180, 0, 0.12, 'square', 0.12, 150); tone(140, 0.11, 0.18, 'square', 0.12, 100, 0.2); },
+  tick:    () => { bell(1760, 0, 0.22, 0.17); kick(0, 0.3); },
+  victory: () => {   // 勝利大合奏
+    for (let k = 0; k < 8; k++) noise(k * 0.05, 0.06, 0.05 + k * 0.012, 1800);   // 滾奏
+    [[523, 0.42], [523, 0.57], [523, 0.72]].forEach(([f, at]) => { chord([f, f * 1.26, f * 1.5], at, 0.13, 0.07); kick(at, 0.4); });
+    chord([415, 523, 622, 831], 0.9, 0.34, 0.08); kick(0.9);
+    chord([466, 587, 698, 932], 1.26, 0.34, 0.08); kick(1.26);
+    chord([523, 659, 784, 1047], 1.62, 1.5, 0.095); kick(1.62, 0.6); cymbal(1.62, 1.8, 0.2);
+    arp([1047, 1319, 1568, 2093, 2637], 0.07, 0.8, 0.1, 1.7);
+    sparkle(2.05, 18);
+  },
+  defeat:  () => {
+    [[[392, 466, 587], 0], [[349, 415, 523], 0.42], [[311, 370, 466], 0.84]].forEach(([c, at]) => { chord(c, at, 0.4, 0.08); kick(at, 0.35); });
+    chord([196, 233, 294, 392], 1.28, 1.5, 0.095); kick(1.28, 0.6); cymbal(1.28, 1.4, 0.08);
+    arp([587, 466, 392, 294], 0.2, 0.8, 0.1, 1.45);
+  },
+};
+function sfx(name) {
+  if (!soundOn || !audio || audio.state !== 'running' || !SOUNDS[name]) return;
+  SOUNDS[name]();
+}
 
 // ───────── 樓層平面：每一層、每一局都隨機隔出不同的房間 ─────────
 const R = (x, y, w, h, extra) => ({ x, y, w, h, ...extra });
@@ -236,6 +419,8 @@ function makeLayout(down) {
   // 家具靠區塊的角落擺，不擋門、不壓樓梯
   const furniture = [], rooms = [];
   const keepClear = stairs.map(s => R(s.x - 75, s.y - 75, 150, 150));
+  // 一樓是出生的地方，雙方集合點周圍不擺家具，隊友才不會一開始就卡住
+  if (!down) for (const s of Object.values(SPAWN)) keepClear.push(R(s.x - 55, s.y - 72, 110, 144));
   for (let cy = 0; cy < GY; cy++)
     for (let cx = 0; cx < GX; cx++) {
       const room = R(cx * RW, cy * RH, RW, RH, { color: randInt(0, 5) });
@@ -325,9 +510,10 @@ function nextStep(floor, from, to) {
   return to;
 }
 
-// 座位固定：0 號是建設公司，1～3 號是釘子戶
-const SEATS = ['DEV', 'NAIL', 'NAIL', 'NAIL'];
-const seatTitle = i => SEATS[i] === 'DEV' ? '建設公司' : `釘子戶 ${i}`;
+// 座位固定：0～2 號是建設公司，3～5 號是釘子戶
+const SEATS = ['DEV', 'DEV', 'DEV', 'NAIL', 'NAIL', 'NAIL'];
+const seatTitle = i => `${NAME[SEATS[i]]} ${i % 3 + 1}`;
+const JOIN_ORDER = [3, 1, 4, 2, 5, 0];   // 新加入的人輪流分到兩邊（房主先坐 0 號）
 
 // 房主和其他玩家都用這裡建立同一局：大樓靠種子重建，角色照座位排
 function initRound({ floors, seed, sec, no, score, roster, me }) {
@@ -336,7 +522,7 @@ function initRound({ floors, seed, sec, no, score, roster, me }) {
   const maps = makeBuilding(floors);
   rng = Math.random;
   const actors = roster.map((r, seat) => {
-    const faction = SEATS[seat], i = faction === 'DEV' ? 0 : seat - 1;
+    const faction = SEATS[seat], i = seat % 3;
     // 隊友排在前方兩側，才不會擋住背後的鏡頭
     const forward = faction === 'NAIL' ? 1 : -1;
     const dx = forward * [0, 35, 35][i], dy = [0, -55, 55][i];
@@ -352,9 +538,11 @@ function initRound({ floors, seed, sec, no, score, roster, me }) {
   };
   side = S.player.faction;
   closeAll();
+  heardPicked = 0; heardSecond = 0;
+  sfx('start');
   keys.clear();
   buildTower();
-  showMarket();
+  showValues();
   cam.overview = false;
   cam.yaw = side === 'NAIL' ? -Math.PI / 2 : Math.PI / 2;   // 一開始面向大樓中央
   cam.pitch = 0.2; cam.dist = 8; cam.now = 8;
@@ -383,14 +571,14 @@ function newRound() {
 }
 
 // 某個角色替自己陣營賺的錢（住戶被搶走就收回）
-const earned = a => a.picked * CFG.evidenceMoney + S.npcs.filter(n => n.by === a).length * CFG.npcMoney;
+const earned = a => a.picked * CFG.evidenceMoney[roundSec] + S.npcs.filter(n => n.by === a).length * CFG.npcMoney[roundSec];
 
 // 雙方互扣：一邊賺多少，另一邊就少多少
 function money() {
   const picked = f => S.actors.filter(a => a.faction === f).reduce((sum, a) => sum + a.picked, 0);
   const owned = f => S.npcs.filter(n => n.owner === f).length;
-  const swing = (picked('NAIL') - picked('DEV')) * CFG.evidenceMoney + (owned('NAIL') - owned('DEV')) * CFG.npcMoney;
-  return { NAIL: CFG.startNail[roundSec] + swing, DEV: CFG.startDev - swing };
+  const swing = (picked('NAIL') - picked('DEV')) * CFG.evidenceMoney[roundSec] + (owned('NAIL') - owned('DEV')) * CFG.npcMoney[roundSec];
+  return { NAIL: CFG.startMoney + swing, DEV: CFG.startMoney - swing };
 }
 const fmt = v => `${v.toLocaleString('en-US')}萬`;
 const signed = v => `${v >= 0 ? '+' : ''}${fmt(v)}`;
@@ -398,17 +586,48 @@ const signed = v => `${v >= 0 ? '+' : ''}${fmt(v)}`;
 // 某陣營在某一層還要冷卻多久
 const cooling = (faction, floor) => S.cooldown[faction][floor] || 0;
 
-// 猜拳結束：住戶換邊、移到別的地方、輸家在這一層冷卻
-// by 是收服的人；如果是對方猜輸而讓住戶投靠過來，只有一人的陣營算他的，多人陣營算全隊的
-function settle(npc, winner, by) {
-  npc.owner = winner;
-  const members = S.actors.filter(a => a.faction === winner);
-  npc.by = by || (members.length === 1 ? members[0] : null);
-  S.cooldown[other(winner)][npc.floor] = CFG.cooldownMs;   // 要在住戶搬走之前記下樓層
+// 談完的住戶搬到別的樓層
+function moveNpc(npc) {
   const old = npc.floor;
   while (npc.floor === old) npc.floor = randInt(1, S.floors);
   Object.assign(npc, randomSpot(npc.floor));
   npc.busy = false;
+}
+
+// 住戶加入某一邊時，所有玩家的遊戲畫面都顯示通知
+let noticeTimer = 0;
+function showJoin({ side: joined, who, floor, seat }) {
+  if (!NAME[joined]) return;
+  if (S) sfx(seat === S.player.seat ? 'win' : joined === S.player.faction ? 'good' : 'bad');
+  const el = $('joinNotice');
+  el.textContent = `${joined === 'DEV' ? '🔵' : '🟠'} 住戶加入${NAME[joined]}！`;
+  el.append(Object.assign(document.createElement('small'),
+    { textContent: `${Number(floor)} 樓・${String(who)} 猜拳贏了` }));
+  el.className = joined;
+  el.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(hideJoin, 2000);
+}
+function hideJoin() {
+  clearTimeout(noticeTimer);
+  $('joinNotice').hidden = true;
+}
+
+// 只有房主會呼叫：處理猜拳結果。a 是去交涉的人
+// 贏了：住戶加入 a 的陣營，通知大家
+// 輸了：住戶不加入任何一方（原本支持誰就還是誰），只有 a 的全隊在這一層冷卻
+function resolveTalk(a, won) {
+  const npc = a.talking, floor = npc.floor;   // 住戶等一下會搬走，先記下樓層
+  if (won) {
+    npc.owner = a.faction;
+    npc.by = a;
+  } else S.cooldown[a.faction][floor] = CFG.cooldownMs;
+  moveNpc(npc);
+  a.talking = null;
+  if (!won) return playFor(a, 'lose');
+  const notice = { side: a.faction, who: a.name, floor, seat: a.seat };
+  showJoin(notice);
+  broadcast({ t: 'joined', notice });
 }
 
 // 能交涉的住戶：不是自己人、沒有正在跟別人談
@@ -416,6 +635,13 @@ const talkable = (n, f) => !n.busy && n.owner !== f;
 
 function nearbyNpc(a = S.player, range = 45) {
   return S.npcs.find(n => n.floor === a.floor && dist(n, a) < range && !n.busy);
+}
+
+// 讓某一位玩家聽到音效
+function playFor(a, name) {
+  if (a === S.player) return sfx(name);
+  const seat = net.seats[a.seat];
+  if (seat && seat.conn) send(seat.conn, { t: 'sfx', name });
 }
 
 // 傳訊息給某一位玩家（房主自己就直接顯示）
@@ -443,11 +669,9 @@ function hostHand(a, mine) {
   const theirs = randInt(0, 2);
   const diff = (mine - theirs + 3) % 3;   // 0 平手、1 贏、2 輸
   const line = `你出 ${HANDS[mine]}，住戶出 ${HANDS[theirs]}。`;
-  if (diff === 0) return tell(a, line + ' 平手，再出一次！', 'rps');
-  const winner = diff === 1 ? a.faction : other(a.faction);
-  settle(a.talking, winner, diff === 1 ? a : null);
-  a.talking = null;
-  tell(a, line + (diff === 1 ? ' 你贏了，住戶加入你這邊！' : ' 你輸了，住戶投靠對方，你的陣營在這一層冷卻 30 秒。'));
+  if (diff === 0) { playFor(a, 'tie'); return tell(a, line + ' 平手，再出一次！', 'rps'); }
+  resolveTalk(a, diff === 1);
+  tell(a, line + (diff === 1 ? ' 你贏了，住戶加入你這邊！' : ' 你輸了，住戶沒有加入你這邊，你的陣營全隊在這一層冷卻 30 秒。'));
 }
 
 function hostLeaveTalk(a) {
@@ -469,7 +693,7 @@ const leaveTalk = () => net.isHost ? hostLeaveTalk(S.player) : send(net.conn, { 
 function syncRps() {
   const talking = !!(S && S.running && S.player.talking);
   if (talking === $('rps').classList.contains('show')) return;
-  if (talking) { keys.clear(); $('rpsText').textContent = '出拳吧！（也可以按 1、2、3）'; }
+  if (talking) { keys.clear(); sfx('talk'); $('rpsText').textContent = '出拳吧！（也可以按 1、2、3）'; }
   $('rps').classList.toggle('show', talking);
 }
 
@@ -481,8 +705,9 @@ function changeFloor(dir) {
   const p = S.player;
   const to = p.floor + dir;
   if (to < 1 || to > S.floors) return;
-  if (!atStair(p, dir)) return say(dir > 0 ? '要站到綠色的上樓樓梯才能上樓。' : '要站到橘色的下樓樓梯才能下樓。');
+  if (!atStair(p, dir)) return sfx('deny'), say(dir > 0 ? '要站到綠色的上樓樓梯才能上樓。' : '要站到橘色的下樓樓梯才能下樓。');
   const stair = stairOn(p.floor, dir);
+  sfx(dir > 0 ? 'up' : 'down');
   p.floor = to;
   p.x = stair.x; p.y = stair.y;   // 到了另一層，人就站在同一座樓梯口
   say(`你到了 ${to} 樓。每一層的樓梯位置都不一樣。`);
@@ -510,12 +735,11 @@ function updateBot(b, ms) {
   if (b.talking) {
     b.wait -= ms;
     if (b.wait > 0) return;
-    const n = b.talking;
     const botWins = Math.random() < 0.5;
-    settle(n, botWins ? b.faction : other(b.faction), botWins ? b : null);
-    b.talking = null;
+    const floor = b.talking.floor;
+    resolveTalk(b, botWins);
     b.wait = CFG.botThinkMs;
-    announce(botWins ? `${b.name}猜拳贏了，收服一位住戶。` : `${b.name}猜拳輸了，住戶投靠${NAME[other(b.faction)]}。`);
+    announce(botWins ? `${b.name}猜拳贏了，收服一位住戶。` : `${b.name}猜拳輸了，${NAME[b.faction]}在 ${floor} 樓冷卻 30 秒。`);
     return;
   }
   if (b.wait > 0) { b.wait -= ms; return; }
@@ -560,6 +784,7 @@ function pickUp(a) {
   });
 }
 
+let stepClock = 0;
 // 自己的角色：每台電腦各自控制，走起來才不會延遲
 function movePlayer(ms) {
   const p = S.player;
@@ -575,8 +800,12 @@ function movePlayer(ms) {
     const k = CFG.playerSpeed * ms / 1000 / Math.hypot(dx, dy);
     const c = Math.cos(cam.yaw), sn = Math.sin(cam.yaw);   // 「前」永遠是畫面裡的前方
     const nx = p.x + (dx * c + dy * sn) * k, ny = p.y + (dy * c - dx * sn) * k;
+    const beforeX = p.x, beforeY = p.y;
     if (!blocked(p.floor, nx, p.y)) p.x = nx;
     if (!blocked(p.floor, p.x, ny)) p.y = ny;
+    // 真的有移動才有腳步聲（頂著牆走沒有）
+    stepClock += ms;
+    if ((p.x !== beforeX || p.y !== beforeY) && stepClock >= 320) { stepClock = 0; sfx('step'); }
   }
 }
 
@@ -606,8 +835,9 @@ function endRound() {
   S.left = 0;
   for (const a of S.actors) a.talking = null;
   const m = money();
-  const winner = m.NAIL >= CFG.market[roundSec] ? 'NAIL' : 'DEV';
-  wins[winner]++;
+  // 金額多的贏；一樣多是平手（winner 為 null），誰都不加勝場，這一局重打
+  const winner = m.NAIL === m.DEV ? null : m.NAIL > m.DEV ? 'NAIL' : 'DEV';
+  if (winner) wins[winner]++;
   const result = { winner, nail: m.NAIL, dev: m.DEV, wins: { ...wins }, no: roundNo };
   broadcast({ t: 'state', state: snapshot() });
   broadcast({ t: 'result', result });
@@ -619,25 +849,27 @@ function showResult({ winner, nail, dev, wins: score, no }) {
   wins = score;
   closeAll();
   keys.clear();
-  const matchOver = wins[winner] === 2;
+  const matchOver = !!winner && wins[winner] === 2;
+  sfx(!winner ? 'tie' : winner === side ? 'victory' : 'defeat');
   const comp = f => f === 'NAIL' ? '都更賠償金增加' : '都更賠償金減少';
-  const market = CFG.market[roundSec];
-  $('resTitle').textContent = matchOver ? comp(winner) : `第 ${Number(no)} 局：${NAME[winner]}獲勝`;
-  $('resBody').innerHTML = `釘子戶賠償金 <b>${fmt(Number(nail))}</b>（市價 ${fmt(market)}，${winner === 'NAIL' ? '已達標' : `還差 ${fmt(market - Number(nail))}`}）`
-    + `<br>建設公司利益 <b>${fmt(Number(dev))}</b><br><br>目前局數　釘子戶 ${Number(wins.NAIL)} ： ${Number(wins.DEV)} 建設公司`
+  const gap = Math.abs(Number(nail) - Number(dev));
+  $('resTitle').textContent = matchOver ? comp(winner) : `第 ${Number(no)} 局：${winner ? NAME[winner] + '獲勝' : '平手'}`;
+  $('resBody').innerHTML = `釘子戶賠償金 <b>${fmt(Number(nail))}</b><br>建設公司利益 <b>${fmt(Number(dev))}</b>`
+    + `<br>${winner ? `${NAME[winner]}多 ${fmt(gap)}` : '雙方一樣多，這一局不算，重打一次'}`
+    + `<br><br>目前局數　釘子戶 ${Number(wins.NAIL)} ： ${Number(wins.DEV)} 建設公司`
     + (matchOver ? `<br><br><b>${NAME[winner]}拿下比賽，${winner === side ? '你贏了！' : '你輸了。'}</b>` : '');
   $('resNext').disabled = !net.isHost;
-  $('resNext').textContent = !net.isHost ? '等房主繼續' : matchOver ? '回到房間' : '下一局';
+  $('resNext').textContent = !net.isHost ? '等房主繼續' : matchOver ? '回到房間' : winner ? '下一局' : '重打這一局';
   $('resNext').onclick = () => {
     if (!net.isHost) return;
     if (matchOver) { backToLobby(); sendLobby(); return; }
-    roundNo++;
+    if (winner) roundNo++;   // 平手重打，局數不往下算
     newRound();
   };
   $('result').classList.add('show');
 }
 
-function closeAll() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show')); }
+function closeAll() { hideJoin(); document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show')); }
 
 function buildTower() {
   $('tower').innerHTML = Array.from({ length: S.floors }, (_, i) =>
@@ -646,6 +878,9 @@ function buildTower() {
 
 function drawHud() {
   $('hRound').textContent = roundNo;
+  // 只算自己的：撿到的黑函，和目前還支持自己這份功勞的住戶（被搶走就減少）
+  $('myPapers').textContent = `× ${S.player.picked}`;
+  $('myNpcs').textContent = `× ${S.npcs.filter(n => n.by === S.player).length}`;
   $('hTime').textContent = Math.ceil(S.left / 1000);
   const m = money();
   $('hNail').textContent = fmt(m.NAIL);
@@ -1071,9 +1306,8 @@ function draw() {
   if (S) {
     view.player.paint(SHIRT[side], side === 'DEV');
     view.player.place(p);
-    const m = money();
     const who = a => a === S.player ? '你' : a.name;
-    const headText = a => a.faction === 'DEV' ? `${who(a)}・利益 ${fmt(m.DEV)}` : `${who(a)} ${signed(earned(a))}`;
+    const headText = a => `${who(a)} ${signed(earned(a))}`;
     view.player.label.set(headText(S.player), COLOR[side]);
     view.bots.forEach((guy, i) => {
       const b = S.bots[i];
@@ -1088,6 +1322,7 @@ function draw() {
     if (atStair(p, 1)) tip = '按 E 上樓';
     if (atStair(p, -1)) tip = '按 Q 下樓';
   }
+  $('mine').hidden = !S;
   $('floorTag').textContent = !S ? '' : cam.overview ? `整棟樓（你在 ${p.floor} 樓，按 V 返回）` : `${p.floor} 樓`;
   $('tip').textContent = tip;
   renderer.render(scene, camera);
@@ -1108,8 +1343,18 @@ $('game').addEventListener('wheel', e => {
   cam.dist = Math.min(11, Math.max(4, cam.dist + e.deltaY * 0.01));
 }, { passive: false });
 
+let heardPicked = 0, heardSecond = 0;
+function watchSounds() {
+  if (!S || !S.running) return;
+  if (S.player.picked > heardPicked) sfx('pickup');
+  heardPicked = S.player.picked;
+  const second = Math.ceil(S.left / 1000);
+  if (second !== heardSecond && second <= 10 && second > 0) sfx('tick');
+  heardSecond = second;
+}
+
 function loop() {
-  if (S) { syncRps(); drawHud(); }
+  if (S) { syncRps(); watchSounds(); drawHud(); }
   draw();
   requestAnimationFrame(loop);
 }
@@ -1136,11 +1381,11 @@ addEventListener('blur', () => keys.clear());
 // 避免按鈕保有焦點時，按空白鍵誤觸按鈕
 document.addEventListener('click', e => { if (e.target.tagName === 'BUTTON') e.target.blur(); });
 
-// ───────── 4 人連線：房主的電腦負責計算，其他人連到房主 ─────────
-const PREFIX = 'dugeng-game-v1-';
+// ───────── 多人連線：房主的電腦負責計算，其他人連到房主 ─────────
+const PREFIX = 'dugeng-game-v2-';   // 座位數改了，和舊版分開，才不會連到一起
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // 拿掉容易看錯的字
 const LOST_MS = 10000;   // 這麼久沒消息就當作斷線
-const freshNet = () => ({ peer: null, conn: null, isHost: false, code: '', seats: [null, null, null, null], mySeat: -1, heard: 0 });
+const freshNet = () => ({ peer: null, conn: null, isHost: false, code: '', seats: SEATS.map(() => null), mySeat: -1, heard: 0 });
 let net = freshNet();
 
 const netMsg = text => { $('netMsg').textContent = text; };
@@ -1149,10 +1394,15 @@ const cleanName = v => String(v ?? '').trim().slice(0, 8) || '玩家';
 function send(conn, msg) { if (conn && conn.open) conn.send(msg); }
 function broadcast(msg) { for (const seat of net.seats) if (seat && seat.conn) send(seat.conn, msg); }
 
-const showMarket = () => { $('hMarket').textContent = $('helpMarket').textContent = fmt(CFG.market[roundSec]); };
+// 玩法說明裡的金額跟著目前這一局的時間走
+function showValues() {
+  $('helpEvidence').textContent = fmt(CFG.evidenceMoney[roundSec]);
+  $('helpNpc').textContent = fmt(CFG.npcMoney[roundSec]);
+}
 function showStart() {
-  $('startInfo').textContent = `市價 ${fmt(CFG.market[roundSec])}，釘子戶起始賠償金 ${fmt(CFG.startNail[roundSec])}`;
-  showMarket();
+  $('startInfo').textContent = `雙方起始金額都是 ${fmt(CFG.startMoney)}。`
+    + `本局每封黑函 ${fmt(CFG.evidenceMoney[roundSec])}、每位住戶 ${fmt(CFG.npcMoney[roundSec])}`;
+  showValues();
   document.querySelectorAll('[data-sec]').forEach(b => {
     b.classList.toggle('on', Number(b.dataset.sec) === roundSec);
     b.disabled = !net.isHost;
@@ -1178,7 +1428,7 @@ function backToLobby() {
   $('lobby').hidden = false;
 }
 
-// names：四個座位上的名字（null 是空位）
+// names：六個座位上的名字（null 是空位）
 function renderLobby(names) {
   $('roomCode').textContent = net.code;
   $('seats').replaceChildren(...SEATS.map((faction, i) => {
@@ -1191,8 +1441,10 @@ function renderLobby(names) {
   }));
   $('start').hidden = !net.isHost;
   const people = names.filter(n => n !== null).length;
+  if (net.people && people > net.people) sfx('enter');
+  net.people = people;
   $('start').textContent = `開始遊戲（三戰兩勝，目前 ${people} 位真人）`;
-  netMsg(net.isHost ? (people < 4 ? '把房號或邀請網址傳給朋友，等大家進來再開始。' : '4 人到齊了，可以開始！') : '已進入房間，等房主開始。');
+  netMsg(net.isHost ? (people < SEATS.length ? '把房號或邀請網址傳給朋友，等大家進來再開始。' : '6 人到齊了，可以開始！') : '已進入房間，等房主開始。');
   showStart();
 }
 
@@ -1206,7 +1458,7 @@ function sendLobby() {
 
 function moveSeat(id, to) {
   const from = net.seats.findIndex(x => x && x.id === id);
-  if (S || from < 0 || ![0, 1, 2, 3].includes(to) || net.seats[to]) return;
+  if (S || from < 0 || !SEATS.some((_, i) => i === to) || net.seats[to]) return;
   net.seats[to] = net.seats[from];
   net.seats[from] = null;
   sendLobby();
@@ -1234,7 +1486,7 @@ function onGuestMessage(conn, msg) {
   const i = net.seats.findIndex(x => x && x.conn === conn);
   if (msg.t === 'join') {
     if (i >= 0) return;
-    const free = [1, 2, 3, 0].find(k => !net.seats[k]);
+    const free = JOIN_ORDER.find(k => !net.seats[k]);
     if (S || free === undefined) {
       send(conn, { t: 'reject', text: S ? '這個房間正在比賽中，請等這場打完再加入。' : '房間已經滿了。' });
       setTimeout(() => conn.close(), 800);
@@ -1283,7 +1535,7 @@ function applyState(st) {
     Object.assign(a, { picked, name, talking: talking ? S.npcs[talking - 1] : null });
     if (a !== S.player) Object.assign(a, { floor, x, y });   // 自己的位置以自己這邊為準
   });
-  // 紙張沿用原本的物件，畫面才不會一直重做模型
+  // 黑函沿用原本的物件，畫面才不會一直重做模型
   const old = new Map(S.evidence.map(e => [e.id, e]));
   S.evidence = st.evidence.map(([id, floor, x, y]) => old.get(id) || { id, floor, x, y });
 }
@@ -1307,8 +1559,10 @@ function onHostMessage(msg) {
     applyState(msg.state);
   } else if (msg.t === 'state') applyState(msg.state);
   else if (msg.t === 'result' && S) showResult(msg.result);
+  else if (msg.t === 'joined' && S && msg.notice) showJoin(msg.notice);
   else if (msg.t === 'say') say(String(msg.text));
   else if (msg.t === 'rps') $('rpsText').textContent = String(msg.text);
+  else if (msg.t === 'sfx') sfx(String(msg.name));
   else if (msg.t === 'reject') leaveRoom(String(msg.text));
 }
 
@@ -1411,6 +1665,19 @@ $('codeIn').value = (new URLSearchParams(location.search).get('room') || '').sli
 showStart();
 document.querySelectorAll('[data-hand]').forEach(b => b.onclick = () => playHand(Number(b.dataset.hand)));
 $('rpsLeave').onclick = leaveTalk;
+function showSound() {
+  $('sound').textContent = soundOn ? '🔊 音效開' : '🔇 音效關';
+  $('sound').setAttribute('aria-pressed', soundOn);
+}
+$('sound').onclick = () => {
+  soundOn = !soundOn;
+  try { localStorage.setItem('dugeng-sound', soundOn ? 'on' : 'off'); } catch {}
+  showSound();
+  unlockAudio();
+  sfx('click');
+};
+showSound();
+document.addEventListener('click', e => { if (e.target.tagName === 'BUTTON' && e.target.id !== 'sound') sfx('click'); });
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 
 if (window.THREE) initView();
