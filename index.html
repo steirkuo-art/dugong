@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="都更大作戰">
 <title>都更大作戰（3 對 3 連線版）</title>
 <style>
   * { box-sizing: border-box; }
@@ -98,13 +102,12 @@
   body.touch.playing #controls { display: block; }
   #stick { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; background: rgba(0,0,0,.25); border: 2px solid rgba(255,255,255,.7); touch-action: none; }
   #knob { position: absolute; left: 34px; top: 34px; width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 2px 8px rgba(0,0,0,.45); pointer-events: none; }
-  #pad { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 70px 84px; grid-template-areas: ". view" "up talk" "down talk"; gap: 8px; align-items: end; justify-items: center; }
+  #pad { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 70px 84px; grid-template-areas: "skill skill" "stairs talk"; gap: 8px; align-items: end; justify-items: center; }
   #pad button { margin: 0; padding: 0; width: 100%; height: 52px; font-size: 14px; font-weight: bold; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.6); border-radius: 12px; touch-action: none; }
   #pad button.ready { background: #ffcf4d; border-color: #fff; color: #1d1f24; }
-  #pad [data-act="up"] { grid-area: up; }
-  #pad [data-act="down"] { grid-area: down; }
+  #pad [data-act="skill"] { grid-area: skill; height: 44px; }
+  #pad [data-act="stairs"] { grid-area: stairs; height: 64px; }
   #pad [data-act="talk"] { grid-area: talk; height: 84px; border-radius: 50%; align-self: center; font-size: 16px; }
-  #pad [data-act="view"] { grid-area: view; height: 36px; font-size: 12px; }
   /* 直拿：畫面窄，金額分成兩行排整齊 */
   @media (orientation: portrait) {
     body.touch.playing #money > span { white-space: nowrap; font-size: 11px; }
@@ -154,14 +157,14 @@
     <button id="full">⛶ 全螢幕</button>
   </div>
   <div id="stage">
-    <div id="view"><canvas id="game"></canvas><div id="floorTag"></div><div id="tip"></div><div id="mine" aria-label="我收集到的數量" hidden><span>📄 黑函 <b id="myPapers">× 0</b></span><span>👤 住戶 <b id="myNpcs">× 0</b></span></div><div id="joinNotice" role="status" hidden></div><div id="controls"><div id="stick" aria-label="移動搖桿"><div id="knob"></div></div><div id="pad"><button data-act="view">外觀</button><button data-act="up">▲ 上樓</button><button data-act="down">▼ 下樓</button><button data-act="talk">💬 交涉</button></div></div></div>
+    <div id="view"><canvas id="game"></canvas><div id="floorTag"></div><div id="tip"></div><div id="mine" aria-label="我收集到的數量" hidden><span>📄 黑函 <b id="myPapers">× 0</b></span><span>👤 住戶 <b id="myNpcs">× 0</b></span><span id="mySkill"></span></div><div id="joinNotice" role="status" hidden></div><div id="controls"><div id="stick" aria-label="移動搖桿"><div id="knob"></div></div><div id="pad"><button data-act="skill">技能</button><button data-act="stairs">上下樓</button><button data-act="talk">💬 交涉</button></div></div></div>
     <div id="side">
       <div id="tower"></div>
     </div>
   </div>
   <div id="msg"></div>
   <div id="help">
-    移動：<b>W／S</b>（或 ↑↓）前進後退，<b>A／D</b> 左右平移　｜　轉視角：按 <b>← →</b> 或用滑鼠拖曳（滾輪可拉近拉遠）　｜　看整棟樓外觀：按 <b>V</b><br>
+    移動：<b>W／S</b>（或 ↑↓）前進後退，<b>A／D</b> 左右平移　｜　轉視角：按 <b>← →</b> 或用滑鼠拖曳（滾輪可拉近拉遠）　｜　技能：按 <b>F</b>（釘子戶放路障、建設公司衝撞，冷卻 20 秒）<br>
    　上下樓：站到樓梯上按 <b>E</b>（上樓）或 <b>Q</b>（下樓），每層樓梯位置不同　｜　交涉：靠近住戶按 <b>空白鍵</b><br>
     手機：左下搖桿移動，手指滑動畫面轉視角，右下按鈕交涉和上下樓（按鈕變黃色代表現在可以按）<br>
     3 對 3，雙方起始金額一樣。時間到時，<b>金額多的一方贏</b>（比釘子戶全隊賠償金和建設公司利益；一樣多算平手，那一局不算、重打）。雙方互扣：一邊賺多少，另一邊就少多少。<br>
@@ -175,7 +178,8 @@
     <p><input id="nick" maxlength="8" placeholder="你的暱稱" autocomplete="off"></p>
     <p><button id="host">建立房間（當房主）</button></p>
     <p><input id="codeIn" maxlength="5" placeholder="房號" size="8" autocomplete="off"><button id="join">加入房間</button></p>
-    <p class="small">最多 6 人連線：建設公司 3 人對釘子戶 3 人<br><b>電腦</b>：W／S 前後、A／D 平移、← → 轉視角<br>空白鍵交涉、E 上樓、Q 下樓<br><b>手機</b>：虛擬搖桿移動、滑動畫面轉視角（建議橫著拿）</p>
+    <p class="small">最多 6 人連線：建設公司 3 人對釘子戶 3 人<br><b>電腦</b>：W／S 前後、A／D 平移、← → 轉視角<br>空白鍵交涉、E 上樓、Q 下樓<br><b>手機</b>：虛擬搖桿移動、滑動畫面轉視角、按「技能」鈕（建議橫著拿）</p>
+    <p class="small" id="fsHint" hidden>📱 想要沒有網址列的全螢幕：按瀏覽器的「分享」→「加入主畫面」，之後從桌面圖示開啟</p>
   </div>
   <div id="lobby" hidden>
     <div class="small">房號</div>
@@ -216,6 +220,10 @@ const CFG = {
   startMoney: 5000,   // 雙方起始金額一樣
   teamSize: { NAIL: 3, DEV: 3 },
   cooldownMs: 30000,
+  skillCdMs: 20000,        // 陣營技能（路障／衝撞）的冷卻
+  barricadeMs: 30000,      // 路障自己消失的時間
+  barricadeSize: 70,       // 路障的大小
+  chargeMs: 400, chargeSpeed: 620,   // 衝撞：衝多久、衝多快
   playerSpeed: 220, botSpeed: 130,
   npcCount: 20, evidencePerFloor: 3,
   evidenceRespawnMs: 4000,
@@ -550,7 +558,13 @@ function hits(solids, x, y, r) {
 }
 
 const layoutOf = floor => S.maps[floor - 1];
-const blocked = (floor, x, y, r = BODY) => hits(layoutOf(floor).solids, x, y, r);
+// 路障（正方形）：圓形的人碰得到嗎
+const BARR = CFG.barricadeSize / 2;
+const touching = (k, x, y, r) =>
+  Math.hypot(x - Math.max(k.x - BARR, Math.min(x, k.x + BARR)), y - Math.max(k.y - BARR, Math.min(y, k.y + BARR))) < r;
+// from：移動前的位置，已經壓在路障裡的人不被那個路障卡住；phase：衝撞中，穿過路障
+const blocked = (floor, x, y, r = BODY, from = null, phase = false) => hits(layoutOf(floor).solids, x, y, r)
+  || (!phase && S.blocks.some(k => k.floor === floor && touching(k, x, y, r) && !(from && touching(k, from.x, from.y, r))));
 
 // 找一個走得到、沒有牆和家具、也不壓在樓梯上的空位
 function randomSpot(floor) {
@@ -610,12 +624,12 @@ function initRound({ floors, seed, sec, no, score, roster, me }) {
     const forward = faction === 'NAIL' ? 1 : -1;
     const dx = forward * [0, 35, 35][i], dy = [0, -55, 55][i];
     return { seat, faction, name: r.name, ai: r.ai, floor: 1, x: SPAWN[faction].x + dx, y: SPAWN[faction].y + dy,
-      picked: 0, wait: rand(600, 1600), talking: null, goal: null };
+      picked: 0, wait: rand(600, 1600), talking: null, goal: null, skillCd: 0, charge: 0, hx: 0, hy: 0 };
   });
   S = {
     floors, maps, left: sec * 1000, running: true,
     actors, player: actors[me], bots: actors.filter(a => a.seat !== me),   // bots：畫面上「其他人」
-    npcs: [], evidence: [], nextEvidence: 1,
+    npcs: [], evidence: [], nextEvidence: 1, blocks: [], nextBlock: 1, charge: 0,
     cooldown: { NAIL: {}, DEV: {} },   // 各陣營在各樓層的剩餘冷卻毫秒，例如 cooldown.NAIL[3]
     respawn: CFG.evidenceRespawnMs,
   };
@@ -757,6 +771,39 @@ function hostHand(a, mine) {
   tell(a, line + (diff === 1 ? ' 你贏了，住戶加入你這邊！' : ' 你輸了，住戶沒有加入你這邊，你的陣營全隊在這一層冷卻 30 秒。'));
 }
 
+// 陣營技能（只在房主端執行）。(bx, by) 是「身後」的方向
+function hostSkill(a, bx, by) {
+  if (!S || !S.running || a.talking) return;
+  if (a.skillCd > 0) return tell(a, `技能冷卻中，還要 ${Math.ceil(a.skillCd / 1000)} 秒。`);
+  if (a.faction === 'NAIL') {
+    const len = Math.hypot(bx, by);
+    const ux = len ? bx / len : 0, uy = len ? by / len : 1;
+    const x = a.x + ux * CFG.barricadeSize * 0.75, y = a.y + uy * CFG.barricadeSize * 0.75;
+    if (hits(layoutOf(a.floor).solids, x, y, BARR * 0.8)) { playFor(a, 'deny'); return tell(a, '後面太擠了，放不下路障。'); }
+    if (S.actors.some(o => o !== a && o.floor === a.floor && touching({ x, y }, o.x, o.y, BODY + 4))) { playFor(a, 'deny'); return tell(a, '後面有人，放不下路障。'); }
+    S.blocks.push({ id: S.nextBlock++, floor: a.floor, x, y, ttl: CFG.barricadeMs });
+    a.skillCd = CFG.skillCdMs;
+    playFor(a, 'talk');
+    return tell(a, `你在身後放了路障，所有人都過不去，${CFG.barricadeMs / 1000} 秒後會消失。`);
+  }
+  // 建設公司：衝撞。衝的這一小段路上，碰到的路障全部撞碎
+  a.skillCd = CFG.skillCdMs;
+  a.charge = CFG.chargeMs;
+  if (a === S.player) S.charge = CFG.chargeMs;
+  if (a.ai) S.blocks = S.blocks.filter(k => k.floor !== a.floor || dist(k, a) > 130);   // 電腦直接撞掉附近的
+  playFor(a, 'up');
+  tell(a, '衝撞！碰到的路障都會被撞碎。');
+}
+
+function startSkill() {
+  if (!S || !S.running) return;
+  const bx = Math.sin(cam.yaw), by = Math.cos(cam.yaw);   // 鏡頭面向的反方向 = 身後
+  if (net.isHost) return hostSkill(S.player, bx, by);
+  if (side === 'DEV' && S.player.skillCd <= 0) S.charge = CFG.chargeMs;   // 自己這邊先衝，才不會有延遲
+  sendPosition();
+  send(net.conn, { t: 'skill', bx, by });
+}
+
 function hostLeaveTalk(a) {
   if (!S || !a.talking) return;
   a.talking.busy = false;
@@ -798,6 +845,7 @@ function changeFloor(dir) {
 
 function moveToward(a, t, step) {
   const d = dist(a, t);
+  if (d > 0.01) { a.hx = (t.x - a.x) / d; a.hy = (t.y - a.y) / d; }
   if (d <= step) { a.x = t.x; a.y = t.y; return true; }
   a.x += (t.x - a.x) / d * step;
   a.y += (t.y - a.y) / d * step;
@@ -805,12 +853,23 @@ function moveToward(a, t, step) {
 }
 
 function walk(b, target, step) {
+  const sx = b.x, sy = b.y;
   for (let i = 0; i < 3 && step > 0.01; i++) {
     const to = nextStep(b.floor, b, target);
     const d = dist(b, to);
     moveToward(b, to, step);
     step -= d;
   }
+  // 電腦也不能穿過路障
+  if (S.blocks.some(k => k.floor === b.floor && touching(k, b.x, b.y, BODY) && !touching(k, sx, sy, BODY))) { b.x = sx; b.y = sy; }
+}
+
+// 電腦的技能：釘子戶看到對手靠近就放路障，建設公司附近有路障就衝撞
+function botSkill(b) {
+  if (b.skillCd > 0) return;
+  if (b.faction === 'NAIL') {
+    if (S.actors.some(o => o.faction === 'DEV' && o.floor === b.floor && dist(o, b) < 200)) hostSkill(b, -b.hx, -b.hy);
+  } else if (S.blocks.some(k => k.floor === b.floor && dist(k, b) < 120)) hostSkill(b, 0, 0);
 }
 
 // 電腦對手：找最划算的目標走過去
@@ -825,6 +884,7 @@ function updateBot(b, ms) {
     announce(botWins ? `${b.name}猜拳贏了，收服一位住戶。` : `${b.name}猜拳輸了，${NAME[b.faction]}在 ${floor} 樓冷卻 30 秒。`);
     return;
   }
+  botSkill(b);
   if (b.wait > 0) { b.wait -= ms; return; }
 
   const targets = [...S.evidence.map(e => ({ t: e, bonus: 0 }))];
@@ -881,13 +941,15 @@ function movePlayer(ms) {
   if (keys.has('ArrowDown') || keys.has('KeyS')) dy++;
   dx += stick.x;
   dy += stick.y;
+  const charging = S.charge > 0;   // 衝撞中：自動往前衝
+  if (charging) { S.charge -= ms; dx = 0; dy = -1; }
   if (dx || dy) {
-    const k = CFG.playerSpeed * ms / 1000 / Math.max(1, Math.hypot(dx, dy));
+    const k = (charging ? CFG.chargeSpeed : CFG.playerSpeed) * ms / 1000 / Math.max(1, Math.hypot(dx, dy));
     const c = Math.cos(cam.yaw), sn = Math.sin(cam.yaw);   // 「前」永遠是畫面裡的前方
     const nx = p.x + (dx * c + dy * sn) * k, ny = p.y + (dy * c - dx * sn) * k;
     const beforeX = p.x, beforeY = p.y;
-    if (!blocked(p.floor, nx, p.y)) p.x = nx;
-    if (!blocked(p.floor, p.x, ny)) p.y = ny;
+    if (!blocked(p.floor, nx, p.y, BODY, p, charging)) p.x = nx;
+    if (!blocked(p.floor, p.x, ny, BODY, p, charging)) p.y = ny;
     // 真的有移動才有腳步聲（頂著牆走沒有）
     stepClock += ms;
     if ((p.x !== beforeX || p.y !== beforeY) && stepClock >= 320) { stepClock = 0; sfx('step'); }
@@ -902,6 +964,14 @@ function update(ms) {
   for (const times of Object.values(S.cooldown))
     for (const floor in times) if ((times[floor] -= ms) <= 0) delete times[floor];
 
+  for (const a of S.actors) {
+    if (a.skillCd > 0) a.skillCd -= ms;
+    if (a.charge > 0) {   // 衝撞中的人，撞碎碰到的路障
+      a.charge -= ms;
+      S.blocks = S.blocks.filter(k => k.floor !== a.floor || !touching(k, a.x, a.y, BODY + 12));
+    }
+  }
+  S.blocks = S.blocks.filter(k => (k.ttl -= ms) > 0);
   for (const a of S.actors) {
     if (a.ai) updateBot(a, ms);
     pickUp(a);
@@ -1128,6 +1198,16 @@ function makeStairs(goingUp, color) {
   return g;
 }
 
+function makeBarricade() {
+  const g = new THREE.Group(), w = CFG.barricadeSize * SC;
+  for (const x of [-w / 2 + 0.25, w / 2 - 0.25]) block(g, 0.3, 1.5, 0.3, 0x555555, x, 0.75, 0);
+  for (const y of [1.15, 0.55]) {
+    block(g, w, 0.45, 0.25, 0xffffff, 0, y, 0);
+    for (let k = 0; k < 5; k++) block(g, w / 10, 0.46, 0.27, 0xff5a1f, -w * 0.4 + k * w * 0.2, y, 0);
+  }
+  return g;
+}
+
 function makePaper() {
   const g = new THREE.Group();
   block(g, 0.75, 1.0, 0.12, 0xffe23d, 0, 0, 0);
@@ -1298,7 +1378,7 @@ function initView() {
     makeGuy(0xc9c9c9, [0x5a4a8a, 0x77553a, 0x3d6670][i % 3], [0x333333, 0x8b2f2f, 0xeeeeee, 0x5a3a1a][i % 4]));
   for (const a of [player, ...bots, ...npcs]) scene.add(a.group);
 
-  view = { renderer, scene, camera, upStairs, downStairs, player, bots, npcs, papers: new Map(), width: 0,
+  view = { renderer, scene, camera, upStairs, downStairs, player, bots, npcs, papers: new Map(), blocks: new Map(), width: 0,
     unit: new THREE.BoxGeometry(1, 1, 1), sun };
   // 首頁背景先蓋一棟展示用的樓
   buildBuilding({ floors: 11, maps: makeBuilding(11) });
@@ -1392,6 +1472,20 @@ function draw() {
     mesh.rotation.y = t * 2;
   }
 
+  const liveBlocks = new Set(S ? S.blocks : []);
+  for (const [k, mesh] of view.blocks)
+    if (!liveBlocks.has(k)) {
+      scene.remove(mesh);
+      mesh.traverse(o => o.geometry && o.geometry.dispose());
+      view.blocks.delete(k);
+    }
+  for (const k of liveBlocks) {
+    let mesh = view.blocks.get(k);
+    if (!mesh) { mesh = makeBarricade(); scene.add(mesh); view.blocks.set(k, mesh); }
+    mesh.visible = k.floor === p.floor;
+    mesh.position.set(wx(k.x), 0, wz(k.y));
+  }
+
   for (const stairs of [view.upStairs, view.downStairs]) {
     stairs.userData.arrow.position.y = 3.7 + Math.sin(t * 4) * 0.3;
     stairs.userData.arrow.rotation.y = t * 2;
@@ -1414,15 +1508,21 @@ function draw() {
     const near = nearbyNpc();
     const canTalk = !!near && near.owner !== side && S.running;
     if (canTalk) tip = cooling(side, p.floor) ? '這一層冷卻中，暫時不能交涉' : TOUCH ? '按「交涉」' : '按空白鍵交涉';
-    if (atStair(p, 1)) tip = TOUCH ? '按「上樓」' : '按 E 上樓';
-    if (atStair(p, -1)) tip = TOUCH ? '按「下樓」' : '按 Q 下樓';
+    if (atStair(p, 1)) tip = TOUCH ? '按「上下樓」' : '按 E 上樓';
+    if (atStair(p, -1)) tip = TOUCH ? '按「上下樓」' : '按 Q 下樓';
     if (TOUCH) {   // 現在能按的按鈕亮黃色
-      const ready = { talk: canTalk && !cooling(side, p.floor), up: atStair(p, 1), down: atStair(p, -1), view: cam.overview };
+      const ready = { talk: canTalk && !cooling(side, p.floor), stairs: atStair(p, 1) || atStair(p, -1), skill: S.running && p.skillCd <= 0 };
       for (const btn of document.querySelectorAll('#pad button')) btn.classList.toggle('ready', !!ready[btn.dataset.act]);
     }
   }
   $('mine').hidden = !S;
-  $('floorTag').textContent = !S ? '' : cam.overview ? `整棟樓（你在 ${p.floor} 樓，${TOUCH ? '按「外觀」' : '按 V '}返回）` : `${p.floor} 樓`;
+  if (S) {
+    const cd = Math.ceil(p.skillCd / 1000), label = side === 'NAIL' ? '🚧 路障' : '💥 衝撞';
+    $('mySkill').textContent = `${label} ${cd > 0 ? cd + ' 秒' : TOUCH ? '可用' : '可用（按 F）'}`;
+    document.querySelector('#pad [data-act="stairs"]').textContent = atStair(p, 1) ? '▲ 上樓' : atStair(p, -1) ? '▼ 下樓' : '上下樓';
+    document.querySelector('#pad [data-act="skill"]').textContent = cd > 0 ? `${label} ${cd}` : label;
+  }
+  $('floorTag').textContent = !S ? '' : `${p.floor} 樓`;
   $('tip').textContent = tip;
   renderer.render(scene, camera);
 }
@@ -1470,7 +1570,7 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
     $('knob').style.transform = '';
   });
 // 用「按下去」就觸發：一手推著搖桿時，另一手一般的點擊事件不一定收得到
-const ACTIONS = { talk: () => startTalk(), up: () => changeFloor(1), down: () => changeFloor(-1), view: () => cam.overview = !cam.overview };
+const ACTIONS = { talk: () => startTalk(), stairs: () => changeFloor(atStair(S.player, -1) && !atStair(S.player, 1) ? -1 : 1), skill: () => startSkill() };
 for (const btn of document.querySelectorAll('#pad button'))
   btn.addEventListener('pointerdown', e => {
     e.preventDefault();
@@ -1513,7 +1613,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE') changeFloor(1);
   if (e.code === 'KeyQ') changeFloor(-1);
   if (e.code === 'Space') startTalk();
-  if (e.code === 'KeyV') cam.overview = !cam.overview;
+  if (e.code === 'KeyF') startSkill();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => clearInput());
@@ -1649,13 +1749,15 @@ function onGuestMessage(conn, msg) {
   } else if (msg.t === 'talk') hostTalk(a);
   else if (msg.t === 'hand') hostHand(a, msg.hand);
   else if (msg.t === 'leave') hostLeaveTalk(a);
+  else if (msg.t === 'skill' && Number.isFinite(msg.bx) && Number.isFinite(msg.by)) hostSkill(a, msg.bx, msg.by);
 }
 
 // 把目前的戰況打包傳給大家
 function snapshot() {
   return {
     no: roundNo, left: S.left, cooldown: S.cooldown,
-    actors: S.actors.map(a => [a.floor, a.x, a.y, a.picked, a.talking ? a.talking.id : 0, a.name]),
+    actors: S.actors.map(a => [a.floor, a.x, a.y, a.picked, a.talking ? a.talking.id : 0, a.name, Math.max(0, Math.round(a.skillCd))]),
+    blocks: S.blocks.map(k => [k.id, k.floor, k.x, k.y]),
     npcs: S.npcs.map(n => [n.floor, n.x, n.y, n.owner, n.by ? n.by.seat : -1, n.busy]),
     evidence: S.evidence.map(e => [e.id, e.floor, e.x, e.y]),
   };
@@ -1669,14 +1771,16 @@ function applyState(st) {
   while (S.npcs.length < st.npcs.length) S.npcs.push({ id: S.npcs.length + 1 });
   st.npcs.forEach(([floor, x, y, owner, by, busy], i) =>
     Object.assign(S.npcs[i], { floor, x, y, owner, by: by < 0 ? null : S.actors[by], busy }));
-  st.actors.forEach(([floor, x, y, picked, talking, name], i) => {
+  st.actors.forEach(([floor, x, y, picked, talking, name, skillCd], i) => {
     const a = S.actors[i];
-    Object.assign(a, { picked, name, talking: talking ? S.npcs[talking - 1] : null });
+    Object.assign(a, { picked, name, skillCd, talking: talking ? S.npcs[talking - 1] : null });
     if (a !== S.player) Object.assign(a, { floor, x, y });   // 自己的位置以自己這邊為準
   });
   // 黑函沿用原本的物件，畫面才不會一直重做模型
   const old = new Map(S.evidence.map(e => [e.id, e]));
   S.evidence = st.evidence.map(([id, floor, x, y]) => old.get(id) || { id, floor, x, y });
+  const oldBlocks = new Map(S.blocks.map(k => [k.id, k]));
+  S.blocks = st.blocks.map(([id, floor, x, y]) => oldBlocks.get(id) || { id, floor, x, y });
 }
 
 function sendPosition() {
@@ -1819,6 +1923,16 @@ showSound();
 document.addEventListener('click', e => { if (e.target.tagName === 'BUTTON' && e.target.id !== 'sound') sfx('click'); });
 $('full').hidden = !document.documentElement.requestFullscreen;   // iPhone 的瀏覽器不支援全螢幕
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+// 手機：第一次點畫面時自動進全螢幕（網址列就不會擋住）；不支援的（iPhone）改提示「加入主畫面」
+const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+$('fsHint').hidden = !(TOUCH && !standalone && !document.documentElement.requestFullscreen);
+if (TOUCH && document.documentElement.requestFullscreen) {
+  const autoFull = () => {
+    removeEventListener('pointerup', autoFull);
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  };
+  addEventListener('pointerup', autoFull);
+}
 
 if (window.THREE) initView();
 if (!window.THREE || !window.Peer) {
