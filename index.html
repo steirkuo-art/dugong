@@ -167,7 +167,7 @@
     移動：<b>W／S</b>（或 ↑↓）前進後退，<b>A／D</b> 左右平移　｜　轉視角：按 <b>← →</b> 或用滑鼠拖曳（滾輪可拉近拉遠）　｜　技能：按 <b>F</b>（釘子戶放路障、建設公司衝撞，冷卻 20 秒）<br>
    　上下樓：站到樓梯上按 <b>E</b>（上樓）或 <b>Q</b>（下樓），每層樓梯位置不同　｜　交涉：靠近住戶按 <b>空白鍵</b><br>
     手機：左下搖桿移動，手指滑動畫面轉視角，右下按鈕交涉和上下樓（按鈕變黃色代表現在可以按）<br>
-    3 對 3，雙方起始金額一樣。時間到時，<b>金額多的一方贏</b>（比釘子戶全隊賠償金和建設公司利益；一樣多算平手，那一局不算、重打）。雙方互扣：一邊賺多少，另一邊就少多少。<br>
+    3 對 3，雙方起始金額都是 0。時間到時，<b>金額多的一方贏</b>（比釘子戶全隊賠償金和建設公司利益；一樣多算平手，那一局不算、重打）。各算各的，不會扣對方的錢。<br>
     撿到一封黑函（黃色小物件）<b id="helpEvidence"></b>，猜拳贏了收服住戶 <b id="helpNpc"></b>（金額依每局時間不同），對方也可以搶走。猜輸時住戶不會加入任何一方，只是你的陣營全隊在那一層要等 30 秒（上方會顯示各樓層的冷卻秒數）。
   </div>
 </div>
@@ -217,7 +217,7 @@ const CFG = {
   // 每封黑函、每位住戶值多少，依每局秒數分開設定（時間越短，收一次越值錢）
   evidenceMoney: { 60: 150, 90: 100, 180: 35 },
   npcMoney: { 60: 300, 90: 200, 180: 70 },
-  startMoney: 5000,   // 雙方起始金額一樣
+  startMoney: 0,   // 雙方起始金額一樣
   teamSize: { NAIL: 3, DEV: 3 },
   cooldownMs: 30000,
   skillCdMs: 20000,        // 陣營技能（路障／衝撞）的冷卻
@@ -670,12 +670,12 @@ function newRound() {
 // 某個角色替自己陣營賺的錢（住戶被搶走就收回）
 const earned = a => a.picked * CFG.evidenceMoney[roundSec] + S.npcs.filter(n => n.by === a).length * CFG.npcMoney[roundSec];
 
-// 雙方互扣：一邊賺多少，另一邊就少多少
+// 各算各的：自己這邊收到的黑函和住戶，就是自己的金額，不會扣對方
 function money() {
   const picked = f => S.actors.filter(a => a.faction === f).reduce((sum, a) => sum + a.picked, 0);
   const owned = f => S.npcs.filter(n => n.owner === f).length;
-  const swing = (picked('NAIL') - picked('DEV')) * CFG.evidenceMoney[roundSec] + (owned('NAIL') - owned('DEV')) * CFG.npcMoney[roundSec];
-  return { NAIL: CFG.startMoney + swing, DEV: CFG.startMoney - swing };
+  const total = f => CFG.startMoney + picked(f) * CFG.evidenceMoney[roundSec] + owned(f) * CFG.npcMoney[roundSec];
+  return { NAIL: total('NAIL'), DEV: total('DEV') };
 }
 const fmt = v => `${v.toLocaleString('en-US')}萬`;
 const signed = v => `${v >= 0 ? '+' : ''}${fmt(v)}`;
@@ -868,7 +868,13 @@ function walk(b, target, step) {
 function botSkill(b) {
   if (b.skillCd > 0) return;
   if (b.faction === 'NAIL') {
-    if (S.actors.some(o => o.faction === 'DEV' && o.floor === b.floor && dist(o, b) < 200)) hostSkill(b, -b.hx, -b.hy);
+    // 只在「建設公司的人從背後追上來」時才放：路障落在追兵和自己中間，不會擋到自己要走的路
+    const chaser = S.actors.find(o => {
+      if (o.faction !== 'DEV' || o.floor !== b.floor) return false;
+      const d = dist(o, b);
+      return d < 170 && d > 40 && ((o.x - b.x) * b.hx + (o.y - b.y) * b.hy) / d < -0.6;
+    });
+    if (chaser && (b.hx || b.hy)) hostSkill(b, -b.hx, -b.hy);
   } else if (S.blocks.some(k => k.floor === b.floor && dist(k, b) < 120)) hostSkill(b, 0, 0);
 }
 
